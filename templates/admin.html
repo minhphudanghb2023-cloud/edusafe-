@@ -12,7 +12,7 @@
         <div class="nav-center">
             <a href="/admin" class="nav-role-btn active">📊 Dashboard</a>
         </div>
-        <div class="nav-right"><div class="nav-user"><div class="nav-avatar" id="userAvatar">AD</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Admin</div><div class="nav-user-role">Quản trị viên</div></div></div></div>
+        <div class="nav-right"><div class="nav-user" onclick="if(confirm('Đăng xuất?')){localStorage.clear();location.href='/login'}"><div class="nav-avatar" id="userAvatar">AD</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Admin</div><div class="nav-user-role">Quản trị viên</div></div></div></div>
     </nav>
     <div class="page">
         <div class="page-header"><h2>📊 Cổng Quản Trị Hệ Thống</h2><p>Theo dõi chỉ số an toàn toàn trường và cấu hình hệ thống</p></div>

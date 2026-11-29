@@ -94,7 +94,7 @@ def strip_accents(s):
 VIOLENCE_KEYWORDS = {
     "critical": [r"tu\s*tu", r"tu\s*hai", r"muon\s*chet", r"khong\s*muon\s*song", r"giet\s*minh", r"ket\s*lieu"],
     "high": [r"bi\s*danh\s*dap", r"bi\s*danh", r"bi\s*bat\s*nat", r"de\s*doa\s*giet", r"mang\s*vu\s*khi", r"tran\s*lot"],
-    "medium": [r"danh\s*nhau", r"danh\s*nguoi", r"bao\s*luc", r"de\s*doa", r"quay\s*roi", r"tat\s*mat", r"tat\s*vao", r"dam\s*da"],
+    "medium": [r"\bdao\b",r"danh\s*nhau", r"danh\s*nguoi", r"bao\s*luc", r"de\s*doa", r"quay\s*roi", r"tat\s*mat", r"tat\s*vao", r"dam\s*da"],
     "low": [r"bi\s*bat\s*nat", r"treu\s*choc", r"treu", r"choc", r"co\s*lap", r"tay\s*chay", r"ban\s*be\s*ghet", r"so\s*di\s*hoc", r"buon\s*ba", r"noi\s*xau", r"\bdanh\b", r"bi\s*ham\s*doa", r"ham\s*doa"],
 }
 
@@ -119,7 +119,7 @@ def calculate_risk_score(text):
     text_lower = strip_accents(text.lower())
     is_violence, violence_level = detect_violence(text)
     if is_violence:
-        level_scores = {"critical": 40, "high": 30, "medium": 20, "low": 10}
+        level_scores = {"critical": 100 , "high": 70, "medium": 35, "low": 10}
         score += level_scores.get(violence_level, 10)
         factors.append(f"Bạo lực {violence_level}")
     for pattern, label, pts in [
@@ -319,12 +319,12 @@ def api_register():
     email = data.get("email", "").strip()
     password = data.get("password", "")
     full_name = data.get("full_name", "").strip()
-    role = data.get("role", "student")
+    role = "student"
     class_name = data.get("class_name", "")
 
     if not all([username, email, password, full_name]):
         return jsonify({"error": "Thiếu thông tin bắt buộc"}), 400
-    if role not in ROLES:
+    if role != "student" :
         return jsonify({"error": "Role không hợp lệ"}), 400
     if db.get_user_by_username(username):
         return jsonify({"error": "Username đã tồn tại"}), 400
@@ -894,8 +894,8 @@ def api_admin_stats():
     resolved = len([r for r in reports if r.get("status") == "resolved"])
     return jsonify({
         "totalUsers": len(users),
-        "safetyRate": round((resolved / total * 100) if total else 85),
-        "resolvedRate": round((resolved / total * 100) if total else 70),
+        "safetyRate": round((resolved / total * 100) if total else 100),
+        "resolvedRate": round((resolved / total * 100) if total else 100),
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
     })
 
@@ -976,6 +976,7 @@ def api_backup_restore():
 @require_role("admin")
 def api_backup_download(filename):
     """Tải file backup về"""
+    filename = os.path.basename(filename)
     # Kiểm tra filename hợp lệ (tránh path traversal)
     if not filename.startswith("edusafe_") or ".." in filename:
         return jsonify({"error": "Invalid filename"}), 400

@@ -17,7 +17,7 @@
         </div>
         <div class="nav-right">
             <button class="nav-notif" onclick="location.href='/teacher/alerts'">🔔<span class="notif-badge" id="alertCount" style="display:none">0</span></button>
-            <div class="nav-user"><div class="nav-avatar" id="userAvatar">GV</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Giáo viên</div><div class="nav-user-role">Giáo viên chủ nhiệm</div></div></div>
+            <div class="nav-user" onclick="if(confirm('Đăng xuất?')){localStorage.clear();location.href='/login'}"><div class="nav-avatar" id="userAvatar">GV</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Giáo viên</div><div class="nav-user-role">Giáo viên chủ nhiệm</div></div></div>
         </div>
     </nav>
     <div class="page">

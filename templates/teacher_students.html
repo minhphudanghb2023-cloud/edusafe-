@@ -15,7 +15,7 @@
             <a href="/teacher/reports" class="nav-role-btn">📋 Phản ánh</a>
             <a href="/teacher/alerts" class="nav-role-btn">🚨 Cảnh báo AI</a>
         </div>
-        <div class="nav-right"><div class="nav-user"><div class="nav-avatar" id="userAvatar">GV</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Giáo viên</div></div></div></div>
+        <div class="nav-right"><div class="nav-user" onclick="if(confirm('Đăng xuất?')){localStorage.clear();location.href='/login'}"><div class="nav-avatar" id="userAvatar">GV</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Giáo viên</div></div></div></div>
     </nav>
     <div class="page">
         <div class="page-header"><h2>👥 Quản Lý Học Sinh</h2><p>Xem danh sách, tâm lý và ghi chú từng học sinh</p></div>

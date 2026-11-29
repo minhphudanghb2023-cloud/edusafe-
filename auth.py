@@ -46,7 +46,7 @@ def create_access_token(user_id, role, extra=None):
 
 
 def create_refresh_token(user_id):
-    payload = {"sub": str(user_id), "type": "refresh", "iat": datetime.utcnow(), "exp": datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE // 60)}
+    payload = {"sub": str(user_id), "type": "refresh", "iat": datetime.utcnow(), "exp": datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE // 1440)}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
