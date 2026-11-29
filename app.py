@@ -850,6 +850,8 @@ def api_get_students():
                 s["safety_score"] = total
         else:
             s["safety_score"] = None
+        risk = db.get_latest_risk_assessment(s["id"])
+        s["risk_score"] = risk["risk_score"] if risk else None
     return jsonify(students)
 
 
