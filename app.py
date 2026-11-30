@@ -93,7 +93,7 @@ def strip_accents(s):
 
 VIOLENCE_KEYWORDS = {
     "critical": [r"tu\s*tu", r"tu\s*hai", r"muon\s*chet", r"khong\s*muon\s*song", r"giet\s*minh", r"ket\s*lieu"],
-    "high": [r"bi\s*danh\s*dap", r"bi\s*danh", r"bi\s*bat\s*nat", r"de\s*doa\s*giet", r"mang\s*vu\s*khi", r"tran\s*lot"],
+    "high": [r"bi\s*danh\s*dap", r"bi\s*(\w+\s+)*danh", r"bi\s*bat\s*nat", r"de\s*doa\s*giet", r"mang\s*vu\s*khi", r"tran\s*lot"],
     "medium": [r"\bdao\b",r"danh\s*nhau", r"danh\s*nguoi", r"bao\s*luc", r"de\s*doa", r"quay\s*roi", r"tat\s*mat", r"tat\s*vao", r"dam\s*da"],
     "low": [r"bi\s*bat\s*nat", r"treu\s*choc", r"treu", r"choc", r"co\s*lap", r"tay\s*chay", r"ban\s*be\s*ghet", r"so\s*di\s*hoc", r"buon\s*ba", r"noi\s*xau", r"\bdanh\b", r"bi\s*ham\s*doa", r"ham\s*doa"],
 }
@@ -484,6 +484,7 @@ def api_delete_chat_session(session_id):
 
 # ==================== GEMINI PROXY API (giu kin API Key o server) ====================
 @app.route("/api/gemini", methods=["POST"])
+@require_role("admin")
 def api_gemini():
     data = request.json or {}
     question = (data.get("message") or "").strip()
@@ -516,7 +517,7 @@ def api_gemini():
 
 # ==================== MOOD API ====================
 @app.route("/api/mood", methods=["POST"])
-@require_auth
+@require_permission("mood:create")
 def api_log_mood():
     data = request.json
     user_id = int(g.current_user["sub"])
@@ -928,7 +929,7 @@ def api_backup_list():
 
 
 @app.route("/api/backup/export", methods=["GET"])
-@require_auth
+@require_role("admin")
 def api_backup_export():
     """Export toàn bộ dữ liệu ra file JSON để tải về"""
     user = g.current_user
