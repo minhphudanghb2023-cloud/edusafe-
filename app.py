@@ -436,6 +436,11 @@ def api_chat():
     else:
         ai_response = ai_brain.reply(user_message, session_id)
         used_offline = True
+        ai_level = None
+m = re.search(r"\[RISK_LEVEL:(critical|high|medium|low)\]", ai_response or "")
+if m:
+    ai_level = m.group(1)
+    ai_response = re.sub(r"\s*\[RISK_LEVEL:[^\]]+\]", "", ai_response).strip()
     db.save_message(session_id, "assistant", ai_response)
 
     risk_level, risk_score, factors = calculate_risk_score(user_message)
