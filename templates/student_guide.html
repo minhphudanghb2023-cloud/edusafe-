@@ -28,7 +28,7 @@
                 <div style="display:flex;flex-direction:column;gap:12px">
                     <div class="alert-item info" style="margin:0"><div class="alert-icon">📜</div><div class="alert-content"><div class="alert-title">Quyền được bảo vệ an toàn</div><div class="alert-msg">Theo Luật Giáo dục 2019, học sinh có quyền được bảo vệ tính mạng, sức khỏe, nhân phẩm, danh dự. Bất kỳ hành vi xâm phạm nào đều bị xử lý theo pháp luật.</div></div></div>
                     <div class="alert-item info" style="margin:0"><div class="alert-icon">🗣️</div><div class="alert-content"><div class="alert-title">Quyền được bày tỏ ý kiến</div><div class="alert-msg">Học sinh có quyền bày tỏ ý kiến, nguyện vọng với nhà trường, giáo viên về việc dạy học, quản lý giáo dục. Bạn có quyền lên tiếng khi bị đối xử bất công.</div></div></div>
-                    <div class="alert-item info" style="margin:0"><div class="alert-icon">🔒</div><div class="alert-content"><div class="alert-title">Quyền bảo mật thông tin</div><div class="alert-msg">Khi báo cáo sự việc, thông tin cá nhân của bạn được bảo mật tuyệt đối. Người báo cáo ẩn danh không bị tiết lộ danh tính.</div></div></div>
+                    <div class="alert-item info" style="margin:0"><div class="alert-icon">🔒</div><div class="alert-content"><div class="alert-title">Quyền bảo mật thông tin</div><div class="alert-msg">Khi báo cáo sự việc, thông tin cá nhân của bạn được bảo mật. Trên danh sách, tên người gửi hiển thị "Ẩn danh" — giáo viên phải nhập lại mật khẩu mới xem được thông tin liên hệ.</div></div></div>
                     <div class="alert-item info" style="margin:0"><div class="alert-icon">💚</div><div class="alert-content"><div class="alert-title">Quyền được hỗ trợ tâm lý</div><div class="alert-msg">Học sinh có quyền được tư vấn tâm lý miễn phí. Trường học phải có biện pháp hỗ trợ học sinh gặp khó khăn về tâm lý, xã hội.</div></div></div>
                 </div>
             </div>
@@ -69,7 +69,7 @@
         </div>
     </div>
     <script>
-    const token=localStorage.getItem('token');if(!token)location.href='/login';
+    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student'){location.href='/login';return;}
     async function load(){try{const r=await fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token}});const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){}}
     load();
     </script>

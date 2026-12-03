@@ -209,6 +209,13 @@ def init_db():
         value TEXT NOT NULL
     )""")
 
+    c.execute("""CREATE TABLE IF NOT EXISTS student_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id INTEGER NOT NULL,
+        teacher_id INTEGER,
+        note TEXT NOT NULL,
+        created_at TEXT
+    )""")
     _seed_data(c)
     conn.commit()
     conn.close()
@@ -693,6 +700,24 @@ def get_config(key, default=None):
     row = c.fetchone()
     conn.close()
     return row["value"] if row else default
+
+
+def add_student_note(student_id, teacher_id, note):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("INSERT INTO student_notes (student_id, teacher_id, note, created_at) VALUES (?,?,?,?)",
+    (student_id, teacher_id, note, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")))
+    conn.commit()
+    conn.close()
+
+
+def get_student_notes(student_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT * FROM student_notes WHERE student_id=? ORDER BY created_at DESC", (student_id,))
+    rows = c.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 
 init_db()

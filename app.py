@@ -1,5 +1,6 @@
 import os
 import json
+import profile
 import uuid
 import re
 import requests
@@ -436,14 +437,20 @@ def api_chat():
     else:
         ai_response = ai_brain.reply(user_message, session_id)
         used_offline = True
-        ai_level = None
-m = re.search(r"\[RISK_LEVEL:(critical|high|medium|low)\]", ai_response or "")
-if m:
-    ai_level = m.group(1)
-    ai_response = re.sub(r"\s*\[RISK_LEVEL:[^\]]+\]", "", ai_response).strip()
+    ai_level = None
+    m = re.search(r"\[RISK_LEVEL:(critical|high|medium|low)\]", ai_response or "")
+    if m:
+        ai_level = m.group(1)
+        ai_response = re.sub(r"\s*\[RISK_LEVEL:[^\]]+\]", "", ai_response).strip()
     db.save_message(session_id, "assistant", ai_response)
 
     risk_level, risk_score, factors = calculate_risk_score(user_message)
+    if ai_level:
+        order = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+        if order[ai_level] > order[risk_level]:
+            risk_level = ai_level
+            risk_score = {"critical": 100, "high": 70, "medium": 35, "low": 10}[ai_level]
+            factors = factors + ["AI nhận diện " + ai_level]
     state_label, eff_score, eff_factors = assess_student_state(user_id, user_message, risk_score, factors)
     eff_level = "critical" if eff_score >= 70 else "high" if eff_score >= 50 else "medium" if eff_score >= 30 else "low"
     risk_data = None
@@ -867,13 +874,25 @@ def api_student_profile(student_id):
     profile = db.get_student_profile(student_id)
     if not profile:
         return jsonify({"error": "Không tìm thấy"}), 404
+    profile["notes"] = db.get_student_notes(student_id)
     return jsonify(profile)
 
 
 @app.route("/api/students/<int:student_id>/notes", methods=["POST"])
 @require_permission("student:note")
 def api_add_student_note(student_id):
+    data = request.json or {}
+    note = (data.get("note") or "").strip()
+    if not note:
+        return jsonify({"error": "Ghi chú không được trống"}), 400
+    db.add_student_note(student_id, int(g.current_user["sub"]), note)
     return jsonify({"success": True}), 201
+
+
+@app.route("/api/students/<int:student_id>/notes", methods=["GET"])
+@require_permission("student:read")
+def api_get_student_notes(student_id):
+    return jsonify({"notes": db.get_student_notes(student_id)})
 
 
 # ==================== PARENT API ====================

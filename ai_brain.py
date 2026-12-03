@@ -270,7 +270,7 @@ def reply(user_text, session_id=""):
 
     # Nho truoc tra loi: neu cau ngan / tiep theo, tiep tuc chu de truoc
     last = _last_topic.get(session_id)
-    if last and len(t.split()) <= 6 and any(re.search(p, t) for p in _FOLLOWUP):
+    if last and len(t.split()) <= 10 and any(re.search(p, t) for p in _FOLLOWUP):
         for topic in TOPICS:
             if topic["id"] == last:
                 ans = ("Về chủ đề này, hành động cụ thể bạn có thể làm:\n\n"
@@ -294,6 +294,10 @@ def reply(user_text, session_id=""):
     best_score = 0
     for topic in TOPICS:
         s = _score_topic(t, topic)
+        if topic["id"] in ("suicide", "abuse"):
+            s = s * 3
+        if topic["id"] == "suicide" and s > 0:
+            s = 99  # uu tien khung hoang: bat ky tu khoa tu tu cung chon ngay
         if s > best_score:
             best_score = s
             best = topic

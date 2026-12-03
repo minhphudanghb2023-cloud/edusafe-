@@ -21,10 +21,10 @@
         <div class="nav-right"><div class="nav-user" onclick="if(confirm('Đăng xuất?')){localStorage.clear();location.href='/login'}"><div class="nav-avatar" id="userAvatar">HS</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Học sinh</div></div></div></div>
     </nav>
     <div class="page">
-        <div class="page-header"><h2>🚨 Cổng Báo Cáo Ẩn Danh Khẩn Cấp</h2><p>Báo cáo ẩn danh. Thông tin được mã hóa và gửi trực tiếp đến giáo viên chủ nhiệm</p></div>
+        <div class="page-header"><h2>🚨 Cổng Báo Cáo Ẩn Danh Khẩn Cấp</h2><p>Báo cáo ẩn danh. Thông tin được lưu an toàn và chỉ giáo viên chủ nhiệm xem được</p></div>
         <div class="bento-grid bento-3x1" style="margin-bottom:20px">
-            <div class="alert-item critical" style="margin:0;border-radius:12px"><div class="alert-icon">🛡️</div><div class="alert-content"><div class="alert-title">100% Ẩn danh</div><div class="alert-msg">Thông tin cá nhân được bảo mật tuyệt đối</div></div></div>
-            <div class="alert-item warning" style="margin:0;border-radius:12px"><div class="alert-icon">🔒</div><div class="alert-content"><div class="alert-title">Mã hóa Tự động</div><div class="alert-msg">Dữ liệu được mã hóa trước khi gửi</div></div></div>
+            <div class="alert-item critical" style="margin:0;border-radius:12px"><div class="alert-icon">🛡️</div><div class="alert-content"><div class="alert-title">Ẩn danh trên danh sách</div><div class="alert-msg">Danh tính chỉ hiện khi giáo viên nhập lại mật khẩu</div></div></div>
+            <div class="alert-item warning" style="margin:0;border-radius:12px"><div class="alert-icon">🔒</div><div class="alert-content"><div class="alert-title">Lưu trữ An toàn</div><div class="alert-msg">Mật khẩu băm bcrypt · dữ liệu chỉ vai trò được phép mới xem</div></div></div>
             <div class="alert-item info" style="margin:0;border-radius:12px"><div class="alert-icon">⚡</div><div class="alert-content"><div class="alert-title">Xử lý Nhanh chóng</div><div class="alert-msg">Thông báo ngay lập tức đến giáo viên</div></div></div>
         </div>
         <div class="card">
@@ -51,7 +51,7 @@
     </div>
     <script src="/static/time.js"></script>
     <script>
-    const token=localStorage.getItem('token');if(!token)location.href='/login';let selectedSeverity='medium';
+    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student'){location.href='/login';return;}let selectedSeverity='medium';
     async function load(){try{const r=await fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token}});const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){}loadReports()}
     function setSeverity(el,sev){document.querySelectorAll('.severity-btn').forEach(b=>{b.style.background='';b.style.color='';b.style.borderColor='';b.classList.remove('active')});el.classList.add('active');const colors={low:'var(--primary)',medium:'var(--orange)',high:'var(--red)',critical:'#7f1d1d'};el.style.background=colors[sev];el.style.color='white';el.style.borderColor=colors[sev];selectedSeverity=sev}
     async function submitReport(){const type=document.getElementById('reportType').value;const desc=document.getElementById('reportDesc').value;if(!type||!desc){alert('Vui lòng chọn loại bạo lực và mô tả sự việc');return}const btn=document.getElementById('submitBtn');btn.textContent='⏳ Đang gửi...';btn.disabled=true;try{const r=await fetch('/api/reports',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({report_type:type,description:desc,location:document.getElementById('reportLocation').value,witnesses:document.getElementById('reportWitness').value,severity:selectedSeverity})});const d=await r.json();if(d.id){alert('✅ Báo cáo đã được gửi thành công! Cảm ơn bạn đã dũng cảm chia sẻ.');document.getElementById('reportDesc').value='';document.getElementById('reportLocation').value='';document.getElementById('reportWitness').value='';loadReports()}}catch(e){alert('❌ Lỗi gửi báo cáo. Thử lại sau.');}btn.textContent='🚨 Gửi Báo Cáo Ẩn Danh';btn.disabled=false}
