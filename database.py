@@ -358,6 +358,13 @@ def delete_chat_session(session_id, user_id=None):
     conn.close()
     return deleted
 
+def count_messages():
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) AS n FROM messages")
+    n = c.fetchone()["n"]
+    conn.close()
+    return n
 
 def save_message(session_id, role, content):
     conn = get_db()

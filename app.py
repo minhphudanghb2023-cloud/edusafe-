@@ -322,6 +322,7 @@ def api_register():
     full_name = data.get("full_name", "").strip()
     role = "student"
     class_name = data.get("class_name", "")
+    phone = data.get("phone", "").strip()
 
     if not all([username, email, password, full_name]):
         return jsonify({"error": "Thiếu thông tin bắt buộc"}), 400
@@ -333,7 +334,7 @@ def api_register():
         return jsonify({"error": "Email đã tồn tại"}), 400
 
     student_code = f"HS{now_hanoi().strftime('%Y%m%d%H%M%S')}" if role == "student" else ""
-    user_id = db.create_user(username, email, hash_password(password), full_name, role, "", class_name, None, student_code)
+    user_id = db.create_user(username, email, hash_password(password), full_name, role, phone, class_name, None, student_code)
     return jsonify({"success": True, "user_id": user_id}), 201
 
 
@@ -844,6 +845,11 @@ def api_teacher_dashboard():
 @require_permission("student:read")
 def api_get_students():
     students = db.get_all_users("student")
+    user = g.current_user
+    if user.get("role") == "teacher":
+        t = db.get_user_by_id(int(user.get("sub", 0)))
+        if t and t.get("class_name"):
+            students = [s for s in students if s.get("class_name") == t["class_name"]]
     for s in students:
         logs = db.get_mood_logs(user_id=s["id"], limit=5)
         if logs:
@@ -919,11 +925,31 @@ def api_admin_stats():
     alerts = db.get_all_alerts()
     total = len(reports)
     resolved = len([r for r in reports if r.get("status") == "resolved"])
+    # ===== MỚI: số thật cho trang admin =====
+    students = [u for u in users if u.get("role") == "student"]
+    teachers = [u for u in users if u.get("role") == "teacher"]
+    # 6 tháng gần nhất - dem canh bao theo thang (gio Hanoi)
+    now = db.now_hanoi()
+    y, m = now.year, now.month
+    trend = []
+    for _ in range(6):
+        key = f"{y:04d}-{m:02d}"
+        trend.append({"label": f"Th{m}", "count": len([a for a in alerts if str(a.get("created_at", "")).startswith(key)])})
+        m -= 1
+        if m == 0:
+            m, y = 12, y - 1
+    trend.reverse()
     return jsonify({
         "totalUsers": len(users),
+        "totalStudents": len(students),
+        "totalTeachers": len(teachers),
+        "totalMessages": db.count_messages(),
+        "totalReports": total,
         "safetyRate": round((resolved / total * 100) if total else 100),
         "resolvedRate": round((resolved / total * 100) if total else 100),
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
+        "trend": trend,
+        "recentAlerts": alerts[:6],
     })
 
 
