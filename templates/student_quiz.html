@@ -31,7 +31,7 @@
         <div id="quizResult" style="display:none"><div class="card"><div class="card-body" style="text-align:center;padding:40px"><div style="font-size:48px;margin-bottom:8px">🎉</div><div style="font-size:18px;font-weight:700;margin-bottom:4px">Hoàn thành!</div><div style="font-size:48px;font-weight:700;color:var(--primary)" id="finalScore">0</div><div style="color:var(--text2);margin-bottom:16px" id="finalText">điểm</div><button class="btn btn-primary" onclick="resetQuiz()">🔄 Làm lại</button></div></div></div>
     </div>
     <script>
-    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student'){location.href='/login';return;}
+    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student')location.href='/login';
     const questions=[
         {q:"Theo pháp luật Việt Nam, hành vi bắt nạt học đường có bị xử phạt không?",opts:["Không có luật xử phạt","Bị xử phạt hành chính hoặc hình sự tùy mức độ","Chỉ nhắc nhở","Không liên quan đến pháp luật"],correct:1,explain:"Theo Nghị định 144/2021/NĐ-CP, hành vi xâm phạm thân thể, nhân phẩm người khác có thể bị xử phạt hành chính hoặc truy cứu trách nhiệm hình sự."},
         {q:"Dấu hiệu nào cho thấy một bạn học sinh có thể đang bị bắt nạt?",opts:["Kết quả học tập giảm đột ngột","Sợ đến trường, thường xuyên xin nghỉ","Có vết thương trên cơ thể không giải thích được","Tất cả các dấu hiệu trên"],correct:3,explain:"Tất cả đều là dấu hiệu cảnh báo. Nếu nhận thấy nhiều dấu hiệu, hãy báo ngay cho giáo viên hoặc người lớn tin cậy!"},

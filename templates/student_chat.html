@@ -44,7 +44,7 @@
     </div>
     <script src="/static/time.js"></script>
     <script>
-    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student'){location.href='/login';return;}
+    const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student')location.href='/login';
     let sending=false;let sessionId='';
     async function load(){try{const r=await fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token}});const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){}}
     function addMsg(text,isUser){const el=document.getElementById('chatMessages');const div=document.createElement('div');div.className='chat-msg '+(isUser?'user':'ai');div.innerHTML='<div class="msg-avatar">'+(isUser?'👤':'🤖')+'</div><div class="msg-bubble">'+text+'</div>';el.appendChild(div);el.scrollTop=el.scrollHeight}
