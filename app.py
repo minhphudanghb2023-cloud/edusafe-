@@ -391,11 +391,37 @@ def api_update_user(user_id):
     return jsonify({"success": True})
 
 
+@app.route("/api/users/<int:user_id>/password", methods=["PUT"])
+@require_permission("user:update")
+def api_reset_user_password(user_id):
+    data = request.json or {}
+    password = (data.get("password") or "").strip()
+    if len(password) < 6:
+        return jsonify({"error": "Mật khẩu phải có ít nhất 6 ký tự"}), 400
+    db.update_user_password(user_id, hash_password(password))
+    return jsonify({"success": True})
+
+
 @app.route("/api/users/<int:user_id>", methods=["DELETE"])
 @require_permission("user:delete")
 def api_delete_user(user_id):
     db.delete_user(user_id)
     return jsonify({"success": True})
+
+
+@app.route("/api/admin/homeroom-teachers/create", methods=["POST"])
+@require_role("admin")
+def api_create_homeroom_teachers():
+    data = request.json or {}
+    password = data.get("password") or "123456"
+    result = db.ensure_homeroom_teachers(hash_password(password))
+    return jsonify({
+        "success": True,
+        "created_count": len(result["created"]),
+        "created_classes": result["created"],
+        "skipped_classes": result["skipped"],
+        "password": password,
+    })
 
 
 # ==================== CHAT API ====================
@@ -453,6 +479,11 @@ def api_chat():
             risk_score = {"critical": 100, "high": 70, "medium": 35, "low": 10}[ai_level]
             factors = factors + ["AI nhận diện " + ai_level]
     state_label, eff_score, eff_factors = assess_student_state(user_id, user_message, risk_score, factors)
+    sens = db.get_config("ai_sensitivity", "high")
+    if sens == "strict":
+        eff_score = min(100, eff_score +15)
+    elif sens == "standard":
+        eff_score = max(0, eff_score -15)
     eff_level = "critical" if eff_score >= 70 else "high" if eff_score >= 50 else "medium" if eff_score >= 30 else "low"
     risk_data = None
     if eff_score >= 30:
@@ -808,9 +839,15 @@ def api_delete_alert(alert_id):
 @require_role("teacher", "admin")
 def api_teacher_dashboard():
     students = db.get_all_users("student")
-    moods = db.get_all_mood_logs()
-    reports = db.get_all_reports()
-    alerts = db.get_all_alerts(target_role="teacher")
+    user = g.current_user
+    if user.get("role") == "teacher":
+        t = db.get_user_by_id(int(user.get("sub", 0)))
+        if t and t.get("class_name"):
+            students = [s for s in students if s.get("class_name") == t["class_name"]]
+    ids = {s["id"] for s in students}
+    moods = [m for m in db.get_all_mood_logs() if m.get("user_id") in ids]
+    reports = [r for r in db.get_all_reports() if r.get("user_id") in ids]
+    alerts = [a for a in db.get_all_alerts(target_role="teacher") if a.get("user_id") in ids]
 
     weekly_moods = [0] * 7
     total_week = 0

@@ -258,6 +258,50 @@ def create_user(username, email, password_hash, full_name, role, phone="", class
     return user_id
 
 
+def ensure_homeroom_teachers(password_hash):
+    conn = get_db()
+    c = conn.cursor()
+    created = []
+    skipped = []
+
+    for grade in range(1, 13):
+        for letter in "ABCDEFG":
+            class_name = f"{grade}{letter}"
+            c.execute(
+                "SELECT id FROM users WHERE role='teacher' AND class_name=?",
+                (class_name,)
+            )
+            if c.fetchone():
+                skipped.append(class_name)
+                continue
+
+            username = f"gv_{grade}{letter.lower()}"
+            email = f"{username}@edusafe.vn"
+            student_code = f"GV{grade}{letter}"
+            c.execute(
+                "INSERT INTO users "
+                "(username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    username,
+                    email,
+                    password_hash,
+                    f"GVCN lớp {class_name}",
+                    "teacher",
+                    "",
+                    class_name,
+                    None,
+                    student_code,
+                    now_hanoi().strftime("%Y-%m-%d %H:%M:%S"),
+                )
+            )
+            created.append(class_name)
+
+    conn.commit()
+    conn.close()
+    return {"created": created, "skipped": skipped}
+
+
 def get_user_by_username(username):
     conn = get_db()
     c = conn.cursor()
