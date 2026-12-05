@@ -3,6 +3,7 @@ import json
 import profile
 import uuid
 import re
+import sqlite3
 import requests
 from datetime import datetime, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, send_file
@@ -376,10 +377,46 @@ def api_get_users():
 @app.route("/api/users", methods=["POST"])
 @require_permission("user:create")
 def api_create_user():
-    data = request.json
-    if db.get_user_by_username(data.get("username", "")):
-        return jsonify({"error": "Username đã tồn tại"}), 400
-    user_id = db.create_user(data["username"], data["email"], hash_password(data["password"]), data["full_name"], data["role"], data.get("phone", ""), data.get("class_name", ""))
+    data = request.get_json(silent=True) or {}
+    username = str(data.get("username") or "").strip().lower()
+    email = str(data.get("email") or "").strip().lower()
+    full_name = str(data.get("full_name") or "").strip()
+    password = data.get("password")
+    role = data.get("role")
+    class_name = str(data.get("class_name") or "").strip().upper()
+    phone = str(data.get("phone") or "").strip()
+    student_code = str(data.get("student_code") or "").strip()
+
+    if not username or not email or not full_name or not isinstance(password, str) or not password or not role:
+        return jsonify({"error": "Vui lòng nhập đầy đủ thông tin bắt buộc"}), 400
+    if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
+        return jsonify({"error": "Tên đăng nhập phải dài 3-40 ký tự, chỉ gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang"}), 400
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return jsonify({"error": "Email không hợp lệ"}), 400
+    if len(password) < 6:
+        return jsonify({"error": "Mật khẩu phải có ít nhất 6 ký tự"}), 400
+    if role not in ("student", "teacher", "parent"):
+        return jsonify({"error": "Vai trò không hợp lệ"}), 400
+    if role in ("student", "teacher") and (not class_name or len(class_name) > 30):
+        return jsonify({"error": "Vui lòng nhập tên lớp (tối đa 30 ký tự)"}), 400
+    if db.get_user_by_username(username):
+        return jsonify({"error": "Tên đăng nhập đã tồn tại"}), 409
+    if db.get_user_by_email(email):
+        return jsonify({"error": "Email đã được sử dụng"}), 409
+
+    try:
+        user_id = db.create_user(
+            username,
+            email,
+            hash_password(password),
+            full_name,
+            role,
+            phone,
+            class_name,
+            student_code=student_code,
+        )
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "Tên đăng nhập hoặc email đã được sử dụng"}), 409
     return jsonify({"success": True, "user_id": user_id}), 201
 
 
@@ -407,21 +444,6 @@ def api_reset_user_password(user_id):
 def api_delete_user(user_id):
     db.delete_user(user_id)
     return jsonify({"success": True})
-
-
-@app.route("/api/admin/homeroom-teachers/create", methods=["POST"])
-@require_role("admin")
-def api_create_homeroom_teachers():
-    data = request.json or {}
-    password = data.get("password") or "123456"
-    result = db.ensure_homeroom_teachers(hash_password(password))
-    return jsonify({
-        "success": True,
-        "created_count": len(result["created"]),
-        "created_classes": result["created"],
-        "skipped_classes": result["skipped"],
-        "password": password,
-    })
 
 
 # ==================== CHAT API ====================
