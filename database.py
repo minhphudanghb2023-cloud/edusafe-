@@ -228,8 +228,6 @@ def _seed_data(c):
     if c.fetchone()["cnt"] == 0:
         users = [
             ("admin", "admin@edusafe.vn", hash_password("admin123"), "Quản trị viên", "admin", "0123456789", "", None, "ADMIN01"),
-            ("ph001", "ph001@edusafe.vn", hash_password("123456"), "Nguyễn Văn Phụ", "parent", "0911111111", "", None, "PH001"),
-            ("ph002", "ph002@edusafe.vn", hash_password("123456"), "Lê Thị Hồng", "parent", "0922222222", "", None, "PH002"),
         ]
         c.executemany("INSERT INTO users (username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                       [(u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], now_hanoi().strftime("%Y-%m-%d %H:%M:%S")) for u in users])
