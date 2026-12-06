@@ -446,6 +446,33 @@ def api_delete_user(user_id):
     return jsonify({"success": True})
 
 
+@app.route("/api/admin/parent-links", methods=["POST"])
+@require_role("admin")
+def api_admin_link_parent():
+    data = request.get_json(silent=True) or {}
+    parent_id = data.get("parent_id")
+    student_id = data.get("student_id")
+    if type(parent_id) is not int or type(student_id) is not int:
+        return jsonify({"error": "Cần chọn tài khoản phụ huynh và học sinh hợp lệ"}), 400
+
+    result = db.link_parent_to_student(parent_id, student_id)
+    if result == "not_found":
+        return jsonify({"error": "Không tìm thấy tài khoản phụ huynh hoặc học sinh"}), 404
+    if result == "invalid_role":
+        return jsonify({"error": "Chỉ có thể liên kết tài khoản phụ huynh với tài khoản học sinh"}), 400
+    if result == "already_linked":
+        return jsonify({"error": "Học sinh đã được liên kết với một tài khoản phụ huynh. Hãy gỡ liên kết cũ trước."}), 409
+    return jsonify({"success": True}), 200
+
+
+@app.route("/api/admin/parent-links/<int:student_id>", methods=["DELETE"])
+@require_role("admin")
+def api_admin_unlink_parent(student_id):
+    if not db.unlink_parent_from_student(student_id):
+        return jsonify({"error": "Học sinh chưa có liên kết phụ huynh"}), 404
+    return jsonify({"success": True}), 200
+
+
 # ==================== CHAT API ====================
 @app.route("/api/chat", methods=["POST"])
 @require_auth

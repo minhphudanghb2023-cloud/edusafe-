@@ -290,9 +290,9 @@ def get_all_users(role=None):
     conn = get_db()
     c = conn.cursor()
     if role:
-        c.execute("SELECT id, username, email, full_name, role, phone, class_name, is_active, student_code, created_at FROM users WHERE role=?", (role,))
+        c.execute("SELECT id, username, email, full_name, role, phone, class_name, parent_id, is_active, student_code, created_at FROM users WHERE role=?", (role,))
     else:
-        c.execute("SELECT id, username, email, full_name, role, phone, class_name, is_active, student_code, created_at FROM users")
+        c.execute("SELECT id, username, email, full_name, role, phone, class_name, parent_id, is_active, student_code, created_at FROM users")
     rows = c.fetchall()
     conn.close()
     return [dict(r) for r in rows]
@@ -313,9 +313,50 @@ def update_user(user_id, **kwargs):
 def delete_user(user_id):
     conn = get_db()
     c = conn.cursor()
+    c.execute("UPDATE users SET parent_id=NULL WHERE parent_id=?", (user_id,))
     c.execute("DELETE FROM users WHERE id=?", (user_id,))
     conn.commit()
     conn.close()
+
+
+def link_parent_to_student(parent_id, student_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("BEGIN IMMEDIATE")
+    c.execute("SELECT role FROM users WHERE id=?", (parent_id,))
+    parent = c.fetchone()
+    c.execute("SELECT role, parent_id FROM users WHERE id=?", (student_id,))
+    student = c.fetchone()
+    if not parent or not student:
+        conn.rollback()
+        conn.close()
+        return "not_found"
+    if parent["role"] != "parent" or student["role"] != "student":
+        conn.rollback()
+        conn.close()
+        return "invalid_role"
+    if student["parent_id"] is not None:
+        conn.rollback()
+        conn.close()
+        return "already_linked"
+    c.execute("UPDATE users SET parent_id=? WHERE id=? AND role='student' AND parent_id IS NULL", (parent_id, student_id))
+    if c.rowcount != 1:
+        conn.rollback()
+        conn.close()
+        return "already_linked"
+    conn.commit()
+    conn.close()
+    return "linked"
+
+
+def unlink_parent_from_student(student_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("UPDATE users SET parent_id=NULL WHERE id=? AND role='student' AND parent_id IS NOT NULL", (student_id,))
+    changed = c.rowcount
+    conn.commit()
+    conn.close()
+    return changed > 0
 
 
 def update_user_password(user_id, new_hash):
