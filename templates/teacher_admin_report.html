@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+    <title>EduSafe AI - Báo cáo Ban Giám Hiệu</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+    .report-form{max-width:760px}
+    .report-form input,.report-form textarea,.report-form select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff}
+    .report-form textarea{min-height:150px;resize:vertical}
+    .staff-report{padding:14px 0;border-bottom:1px solid var(--border)}
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand"><div class="nav-logo">👩‍🏫</div><div><h1>EduSafe AI</h1><span>Giáo viên</span></div></div>
+        <div class="nav-center">
+            <a href="/teacher" class="nav-role-btn">📊 Dashboard</a>
+            <a href="/teacher/students" class="nav-role-btn">👥 Học sinh</a>
+            <a href="/teacher/reports" class="nav-role-btn">📋 Phản ánh</a>
+            <a href="/teacher/report-admin" class="nav-role-btn active">✉️ Gửi BGH</a>
+            <a href="/teacher/alerts" class="nav-role-btn">🚨 Cảnh báo AI</a>
+        </div>
+        <div class="nav-right"><div class="nav-user" onclick="if(confirm('Đăng xuất?')){localStorage.clear();location.href='/login'}"><div class="nav-avatar" id="userAvatar">GV</div><div class="nav-user-info"><div class="nav-user-name" id="userName">Giáo viên</div><div class="nav-user-role" id="userClass"></div></div></div></div>
+    </nav>
+    <div class="page">
+        <div class="page-header"><h2>✉️ Báo Cáo Ban Giám Hiệu</h2><p>Gửi sự việc hoặc đề xuất nội bộ đến Ban Giám Hiệu. Báo cáo này chỉ giáo viên và Admin được xem.</p></div>
+        <div class="card report-form">
+            <div class="card-header"><h3>Gửi báo cáo mới</h3></div>
+            <div class="card-body">
+                <form id="staffReportForm" onsubmit="submitStaffReport(event)">
+                    <div class="form-group"><label for="reportTitle">Tiêu đề *</label><input id="reportTitle" maxlength="120" required placeholder="Tóm tắt nội dung cần báo cáo"></div>
+                    <div class="form-group"><label for="reportDescription">Nội dung chi tiết *</label><textarea id="reportDescription" maxlength="5000" required placeholder="Nêu rõ sự việc, thời gian, địa điểm và hỗ trợ cần thiết (nếu có)"></textarea></div>
+                    <div class="form-group"><label for="reportPriority">Mức độ ưu tiên</label><select id="reportPriority"><option value="normal">Bình thường</option><option value="urgent">Khẩn cấp</option></select></div>
+                    <button class="btn btn-primary" id="submitReportButton" type="submit">Gửi Ban Giám Hiệu</button>
+                    <div id="submitResult" role="status" style="margin-top:10px;font-size:13px"></div>
+                </form>
+            </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+            <div class="card-header"><h3>Báo cáo của tôi</h3><button class="btn btn-sm btn-outline" type="button" onclick="loadMyReports()">Làm mới</button></div>
+            <div class="card-body" id="myReports"><div style="text-align:center;color:var(--text3);padding:20px">Đang tải...</div></div>
+        </div>
+    </div>
+    <script>
+    const token=localStorage.getItem('token');if(!token)location.href='/login';
+    const API={headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}};
+    function escapeHtml(value){return String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch])}
+    async function loadProfile(){
+        try{
+            const response=await fetch('/api/auth/me',API);
+            const user=await response.json();
+            if(!response.ok||user.role!=='teacher'){location.href='/login';return}
+            document.getElementById('userName').textContent=user.full_name||'Giáo viên';
+            document.getElementById('userAvatar').textContent=(user.full_name||'GV').split(' ').map(part=>part[0]).join('').slice(0,2).toUpperCase();
+            document.getElementById('userClass').textContent=user.class_name?'Lớp '+user.class_name:'';
+            await loadMyReports();
+        }catch(error){location.href='/login'}
+    }
+    async function submitStaffReport(event){
+        event.preventDefault();
+        const button=document.getElementById('submitReportButton');
+        const result=document.getElementById('submitResult');
+        button.disabled=true;
+        result.textContent='Đang gửi báo cáo...';
+        try{
+            const response=await fetch('/api/teacher/reports-to-admin',{method:'POST',headers:API.headers,body:JSON.stringify({
+                title:document.getElementById('reportTitle').value.trim(),
+                description:document.getElementById('reportDescription').value.trim(),
+                priority:document.getElementById('reportPriority').value
+            })});
+            const data=await response.json();
+            if(!response.ok)throw new Error(data.error||'Không gửi được báo cáo');
+            document.getElementById('staffReportForm').reset();
+            result.textContent='Đã gửi báo cáo đến Ban Giám Hiệu.';
+            await loadMyReports();
+        }catch(error){result.textContent='Lỗi: '+error.message}
+        finally{button.disabled=false}
+    }
+    async function loadMyReports(){
+        const container=document.getElementById('myReports');
+        try{
+            const response=await fetch('/api/teacher/reports-to-admin',API);
+            const data=await response.json();
+            if(!response.ok)throw new Error(data.error||'Không tải được báo cáo');
+            const reports=data.reports||[];
+            if(!reports.length){container.innerHTML='<div style="text-align:center;color:var(--text3);padding:20px">Bạn chưa gửi báo cáo nào</div>';return}
+            const labels={pending:'Chờ xử lý',in_progress:'Đang xử lý',resolved:'Đã xử lý'};
+            container.innerHTML=reports.map(report=>'<div class="staff-report">'+
+                '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><strong>'+escapeHtml(report.title)+'</strong>'+
+                '<span class="badge '+(report.status==='resolved'?'badge-green':report.status==='in_progress'?'badge-orange':'badge-gray')+'">'+escapeHtml(labels[report.status]||report.status)+'</span>'+
+                '<span class="badge '+(report.priority==='urgent'?'badge-red':'badge-blue')+'">'+(report.priority==='urgent'?'Khẩn cấp':'Bình thường')+'</span></div>'+
+                '<div style="margin-top:6px;white-space:pre-wrap">'+escapeHtml(report.description)+'</div>'+
+                (report.admin_notes?'<div style="margin-top:8px;padding:10px;background:var(--surface-alt);border-radius:8px"><strong>Phản hồi BGH:</strong> '+escapeHtml(report.admin_notes)+'</div>':'')+
+                '<div style="margin-top:6px;font-size:11px;color:var(--text3)">'+escapeHtml(report.created_at)+'</div>'+
+                '</div>').join('');
+        }catch(error){container.textContent='Lỗi tải báo cáo: '+error.message}
+    }
+    loadProfile();
+    </script>
+</body>
+</html>

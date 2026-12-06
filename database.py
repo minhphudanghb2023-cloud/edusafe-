@@ -169,6 +169,20 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
+    c.execute("""CREATE TABLE IF NOT EXISTS staff_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        teacher_id INTEGER NOT NULL,
+        teacher_name TEXT NOT NULL,
+        class_name TEXT DEFAULT '',
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        priority TEXT DEFAULT 'normal',
+        status TEXT DEFAULT 'pending',
+        admin_notes TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""")
+
     c.execute("""CREATE TABLE IF NOT EXISTS alerts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
@@ -623,6 +637,64 @@ def update_report(report_id, status=None, notes=None):
         c.execute("UPDATE reports SET notes=?, updated_at=? WHERE id=?", (notes, now, report_id))
     conn.commit()
     conn.close()
+
+
+def create_staff_report(teacher_id, teacher_name, class_name, title, description, priority):
+    conn = get_db()
+    c = conn.cursor()
+    now = now_hanoi().strftime("%Y-%m-%d %H:%M:%S")
+    c.execute(
+        "INSERT INTO staff_reports "
+        "(teacher_id, teacher_name, class_name, title, description, priority, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (teacher_id, teacher_name, class_name, title, description, priority, now, now),
+    )
+    report_id = c.lastrowid
+    c.execute(
+        "INSERT INTO alerts (user_id, title, message, severity, target_role, created_at) VALUES (?,?,?,?,?,?)",
+        (
+            teacher_id,
+            "Báo cáo mới từ giáo viên",
+            f"{teacher_name} — lớp {class_name or 'chưa gán'}: {title}",
+            "critical" if priority == "urgent" else "info",
+            "admin",
+            now,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return report_id
+
+
+def get_staff_reports(teacher_id=None, limit=None):
+    conn = get_db()
+    c = conn.cursor()
+    query = "SELECT * FROM staff_reports"
+    params = []
+    if teacher_id is not None:
+        query += " WHERE teacher_id=?"
+        params.append(teacher_id)
+    query += " ORDER BY created_at DESC, id DESC"
+    if limit is not None:
+        query += " LIMIT ?"
+        params.append(limit)
+    c.execute(query, params)
+    rows = c.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def update_staff_report(report_id, status, admin_notes):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE staff_reports SET status=?, admin_notes=?, updated_at=? WHERE id=?",
+        (status, admin_notes, now_hanoi().strftime("%Y-%m-%d %H:%M:%S"), report_id),
+    )
+    changed = c.rowcount
+    conn.commit()
+    conn.close()
+    return changed
 
 
 # ==================== ALERTS ====================

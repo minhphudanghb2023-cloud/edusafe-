@@ -840,6 +840,63 @@ def api_update_report(report_id):
     return jsonify({"success": True})
 
 
+@app.route("/api/teacher/reports-to-admin", methods=["POST"])
+@require_role("teacher")
+def api_submit_report_to_admin():
+    data = request.get_json(silent=True) or {}
+    title = str(data.get("title") or "").strip()
+    description = str(data.get("description") or "").strip()
+    priority = data.get("priority", "normal")
+    if not title or len(title) > 120:
+        return jsonify({"error": "Tiêu đề bắt buộc và không quá 120 ký tự"}), 400
+    if not description or len(description) > 5000:
+        return jsonify({"error": "Nội dung bắt buộc và không quá 5000 ký tự"}), 400
+    if priority not in ("normal", "urgent"):
+        return jsonify({"error": "Mức độ ưu tiên không hợp lệ"}), 400
+
+    teacher_id = int(g.current_user["sub"])
+    teacher = db.get_user_by_id(teacher_id)
+    if not teacher or teacher.get("role") != "teacher":
+        return jsonify({"error": "Không tìm thấy tài khoản giáo viên"}), 404
+    report_id = db.create_staff_report(
+        teacher_id,
+        teacher.get("full_name", ""),
+        teacher.get("class_name", ""),
+        title,
+        description,
+        priority,
+    )
+    return jsonify({"success": True, "report_id": report_id}), 201
+
+
+@app.route("/api/teacher/reports-to-admin", methods=["GET"])
+@require_role("teacher")
+def api_get_teacher_reports_to_admin():
+    teacher_id = int(g.current_user["sub"])
+    return jsonify({"reports": db.get_staff_reports(teacher_id=teacher_id)})
+
+
+@app.route("/api/admin/teacher-reports", methods=["GET"])
+@require_role("admin")
+def api_get_teacher_reports_for_admin():
+    return jsonify({"reports": db.get_staff_reports(limit=100)})
+
+
+@app.route("/api/admin/teacher-reports/<int:report_id>", methods=["PUT"])
+@require_role("admin")
+def api_update_teacher_report(report_id):
+    data = request.get_json(silent=True) or {}
+    status = data.get("status")
+    admin_notes = str(data.get("admin_notes") or "").strip()
+    if status not in ("pending", "in_progress", "resolved"):
+        return jsonify({"error": "Trạng thái xử lý không hợp lệ"}), 400
+    if len(admin_notes) > 2000:
+        return jsonify({"error": "Ghi chú không quá 2000 ký tự"}), 400
+    if not db.update_staff_report(report_id, status, admin_notes):
+        return jsonify({"error": "Không tìm thấy báo cáo"}), 404
+    return jsonify({"success": True}), 200
+
+
 # ==================== ALERTS API ====================
 @app.route("/api/alerts", methods=["GET"])
 @require_auth
@@ -1009,6 +1066,31 @@ def api_admin_stats():
     users = db.get_all_users()
     reports = db.get_all_reports()
     alerts = db.get_all_alerts()
+    report_types = {
+        "physical": "Bạo lực thể chất",
+        "verbal": "Bạo lực ngôn ngữ",
+        "cyber": "Bạo lực mạng",
+        "social": "Tẩy chay / cô lập",
+        "other": "Khác",
+    }
+    for alert in alerts[:6]:
+        title = alert.get("title", "")
+        if not title.startswith("Báo cáo mới:"):
+            continue
+        report_type = title.split(":", 1)[1].strip()
+        alert_day = str(alert.get("created_at", ""))[:10]
+        matching_reports = [
+            report for report in reports
+            if report.get("user_id") == alert.get("user_id")
+            and report.get("report_type") == report_type
+            and str(report.get("created_at", ""))[:10] == alert_day
+        ]
+        if matching_reports:
+            report = matching_reports[0]
+            alert["report_type_label"] = report_types.get(report_type, report_type)
+            alert["report_class_name"] = report.get("class_name", "")
+            alert["report_description"] = report.get("description", "")
+            alert["report_location"] = report.get("location", "")
     total = len(reports)
     resolved = len([r for r in reports if r.get("status") == "resolved"])
     # ===== MỚI: số thật cho trang admin =====
@@ -1231,6 +1313,11 @@ def teacher_students_page():
 @app.route("/teacher/reports")
 def teacher_reports_page():
     return render_template("teacher_reports.html")
+
+
+@app.route("/teacher/report-admin")
+def teacher_admin_report_page():
+    return render_template("teacher_admin_report.html")
 
 
 @app.route("/teacher/alerts")
