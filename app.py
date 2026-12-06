@@ -4,6 +4,9 @@ import profile
 import uuid
 import re
 import sqlite3
+import csv
+import io
+import secrets
 import requests
 from datetime import datetime, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, send_file
@@ -40,6 +43,7 @@ except Exception as e:
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.secret_key = os.getenv("SECRET_KEY", "edusafe-secret")
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 # Tat cache trang de moi lan chuyen trang deu tai noi dung moi
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
@@ -314,31 +318,6 @@ def offline_reply(user_text):
 
 
 # ==================== AUTH API ====================
-@app.route("/api/auth/register", methods=["POST"])
-def api_register():
-    data = request.json
-    username = data.get("username", "").strip()
-    email = data.get("email", "").strip()
-    password = data.get("password", "")
-    full_name = data.get("full_name", "").strip()
-    role = "student"
-    class_name = data.get("class_name", "")
-    phone = data.get("phone", "").strip()
-
-    if not all([username, email, password, full_name]):
-        return jsonify({"error": "Thiếu thông tin bắt buộc"}), 400
-    if role != "student" :
-        return jsonify({"error": "Role không hợp lệ"}), 400
-    if db.get_user_by_username(username):
-        return jsonify({"error": "Username đã tồn tại"}), 400
-    if db.get_user_by_email(email):
-        return jsonify({"error": "Email đã tồn tại"}), 400
-
-    student_code = f"HS{now_hanoi().strftime('%Y%m%d%H%M%S')}" if role == "student" else ""
-    user_id = db.create_user(username, email, hash_password(password), full_name, role, phone, class_name, None, student_code)
-    return jsonify({"success": True, "user_id": user_id}), 201
-
-
 @app.route("/api/auth/login", methods=["POST"])
 def api_login():
     data = request.json
@@ -367,6 +346,179 @@ def api_me():
 
 
 # ==================== USER MANAGEMENT ====================
+@app.route("/api/admin/users/import/preview", methods=["POST"])
+@require_role("admin")
+def api_preview_user_import():
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return jsonify({"error": "Vui lòng chọn file CSV"}), 400
+    try:
+        content = upload.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return jsonify({"error": "File phải được lưu dưới dạng CSV UTF-8"}), 400
+
+    try:
+        reader = csv.reader(io.StringIO(content))
+        headers = [header.strip().lower() for header in next(reader, [])]
+        required_headers = {
+            "username", "email", "full_name", "role", "class_name",
+            "phone", "student_code", "parent_username",
+        }
+        if len(headers) != len(set(headers)):
+            return jsonify({"error": "File có tên cột bị lặp"}), 400
+        missing_headers = required_headers - set(headers)
+        if missing_headers:
+            return jsonify({"error": "Thiếu cột: " + ", ".join(sorted(missing_headers))}), 400
+
+        rows = []
+        errors = []
+        for line_number, values in enumerate(reader, start=2):
+            if not values or all(not value.strip() for value in values):
+                continue
+            if len(rows) >= 5000:
+                return jsonify({"error": "Tối đa 5000 tài khoản trong một file"}), 400
+            if len(values) != len(headers):
+                errors.append({"line": line_number, "message": "Số cột không khớp dòng tiêu đề"})
+                continue
+            row = {header: value.strip() for header, value in zip(headers, values)}
+            role = row["role"].lower()
+            normalized = {
+                "line": line_number,
+                "username": row["username"].lower(),
+                "email": row["email"].lower(),
+                "full_name": row["full_name"],
+                "role": role,
+                "class_name": row["class_name"].upper(),
+                "phone": row["phone"],
+                "student_code": row["student_code"],
+                "parent_username": row["parent_username"].lower(),
+            }
+            rows.append(normalized)
+    except csv.Error as error:
+        return jsonify({"error": "Không đọc được CSV: " + str(error)}), 400
+
+    if not rows:
+        return jsonify({"error": "File không có dòng tài khoản nào"}), 400
+
+    existing_users = db.get_all_users()
+    existing_usernames = {user["username"].lower(): user["role"] for user in existing_users}
+    existing_emails = {user["email"].lower() for user in existing_users}
+    uploaded_roles = {row["username"]: row["role"] for row in rows}
+    seen_usernames = set()
+    seen_emails = set()
+    for row in rows:
+        line = row["line"]
+        if not re.fullmatch(r"[a-z0-9._-]{3,40}", row["username"]):
+            errors.append({"line": line, "message": "Username không hợp lệ (3-40 ký tự, chữ thường, số, . _ -)"})
+        if len(row["email"]) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", row["email"]):
+            errors.append({"line": line, "message": "Email không hợp lệ"})
+        if not row["full_name"] or len(row["full_name"]) > 100:
+            errors.append({"line": line, "message": "Họ tên bắt buộc và tối đa 100 ký tự"})
+        if row["role"] not in ("student", "teacher", "parent"):
+            errors.append({"line": line, "message": "Vai trò phải là student, teacher hoặc parent"})
+        if row["role"] in ("student", "teacher") and (not row["class_name"] or len(row["class_name"]) > 30):
+            errors.append({"line": line, "message": "Học sinh/GVCN cần lớp, tối đa 30 ký tự"})
+        if len(row["phone"]) > 30 or len(row["student_code"]) > 50:
+            errors.append({"line": line, "message": "Số điện thoại hoặc mã vượt quá độ dài cho phép"})
+        if row["parent_username"] and row["role"] != "student":
+            errors.append({"line": line, "message": "Chỉ học sinh mới điền parent_username"})
+        if row["username"] in seen_usernames or row["username"] in existing_usernames:
+            errors.append({"line": line, "message": "Username bị trùng trong file hoặc đã tồn tại"})
+        if row["email"] in seen_emails or row["email"] in existing_emails:
+            errors.append({"line": line, "message": "Email bị trùng trong file hoặc đã tồn tại"})
+        seen_usernames.add(row["username"])
+        seen_emails.add(row["email"])
+
+    for row in rows:
+        parent_username = row["parent_username"]
+        if not parent_username:
+            continue
+        parent_role = uploaded_roles.get(parent_username, existing_usernames.get(parent_username))
+        if parent_role != "parent":
+            errors.append({"line": row["line"], "message": "parent_username không trỏ đến tài khoản phụ huynh hợp lệ"})
+
+    if errors:
+        return jsonify({"valid": False, "errors": errors[:200], "error_count": len(errors)}), 200
+
+    role_order = {"parent": 0, "teacher": 1, "student": 2}
+    rows.sort(key=lambda row: role_order[row["role"]])
+    counts = {role: sum(row["role"] == role for row in rows) for role in role_order}
+    return jsonify({"valid": True, "rows": rows, "counts": counts, "total": len(rows)})
+
+
+@app.route("/api/admin/users/import-batch", methods=["POST"])
+@require_role("admin")
+def api_import_users_batch():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Dữ liệu yêu cầu không hợp lệ"}), 400
+    rows = data.get("rows")
+    if not isinstance(rows, list) or not rows or len(rows) > 50:
+        return jsonify({"error": "Mỗi lần nhập cần từ 1 đến 50 tài khoản"}), 400
+
+    users = []
+    credentials = []
+    batch_usernames = set()
+    batch_emails = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            return jsonify({"error": "Dữ liệu tài khoản không hợp lệ"}), 400
+        username = str(row.get("username") or "").strip().lower()
+        email = str(row.get("email") or "").strip().lower()
+        full_name = str(row.get("full_name") or "").strip()
+        role = row.get("role")
+        class_name = str(row.get("class_name") or "").strip().upper()
+        phone = str(row.get("phone") or "").strip()
+        student_code = str(row.get("student_code") or "").strip()
+        parent_username = str(row.get("parent_username") or "").strip().lower()
+        if not re.fullmatch(r"[a-z0-9._-]{3,40}", username):
+            return jsonify({"error": "Username không hợp lệ: " + username}), 400
+        if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            return jsonify({"error": "Email không hợp lệ: " + email}), 400
+        if not full_name or len(full_name) > 100 or role not in ("student", "teacher", "parent"):
+            return jsonify({"error": "Thông tin họ tên hoặc vai trò không hợp lệ"}), 400
+        if role in ("student", "teacher") and (not class_name or len(class_name) > 30):
+            return jsonify({"error": "Thiếu lớp hoặc tên lớp quá dài: " + username}), 400
+        if len(phone) > 30 or len(student_code) > 50:
+            return jsonify({"error": "Số điện thoại hoặc mã vượt quá độ dài cho phép: " + username}), 400
+        if parent_username and not re.fullmatch(r"[a-z0-9._-]{3,40}", parent_username):
+            return jsonify({"error": "Username phụ huynh không hợp lệ: " + username}), 400
+        if parent_username and role != "student":
+            return jsonify({"error": "Chỉ học sinh mới được liên kết phụ huynh"}), 400
+        if username in batch_usernames or email in batch_emails:
+            return jsonify({"error": "Username/email bị trùng trong lô nhập"}), 409
+        batch_usernames.add(username)
+        batch_emails.add(email)
+
+        password = secrets.token_urlsafe(12)
+        users.append({
+            "username": username,
+            "email": email,
+            "password_hash": hash_password(password),
+            "full_name": full_name,
+            "role": role,
+            "class_name": class_name,
+            "phone": phone,
+            "student_code": student_code,
+            "parent_username": parent_username,
+        })
+        credentials.append({
+            "username": username,
+            "email": email,
+            "password": password,
+            "role": role,
+            "class_name": class_name,
+        })
+
+    try:
+        db.create_users_batch(users)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 409
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "Username hoặc email đã được sử dụng"}), 409
+    return jsonify({"success": True, "count": len(users), "credentials": credentials}), 201
+
+
 @app.route("/api/users", methods=["GET"])
 @require_permission("user:read")
 def api_get_users():

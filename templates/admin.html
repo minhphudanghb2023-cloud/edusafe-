@@ -73,6 +73,24 @@
             </div>
         </div>
         <div class="card" style="margin-top:16px">
+            <div class="card-header"><h3>📥 Nhập Hàng Loạt Tài Khoản</h3></div>
+            <div class="card-body">
+                <p style="font-size:13px;color:var(--text3)">Lưu danh sách Excel thành CSV UTF-8, tải mẫu cột bên dưới rồi chọn file để kiểm tra trước khi nhập. Tối đa 5000 tài khoản mỗi file. Mật khẩu riêng được tạo tự động; sau khi nhập hãy tải file thông tin đăng nhập và gửi an toàn cho từng người.</p>
+                <p style="font-size:12px;color:var(--text3)">Cột: username, email, full_name, role (student/teacher/parent), class_name, phone, student_code, parent_username. Dùng parent_username để gắn học sinh với một phụ huynh; hãy dùng cùng tên đăng nhập phụ huynh trong file.</p>
+                <div class="account-toolbar">
+                    <input id="bulkCsvFile" type="file" accept=".csv,text/csv">
+                    <button class="btn btn-outline" type="button" onclick="downloadBulkTemplate()">Tải mẫu CSV</button>
+                    <button class="btn btn-primary" type="button" onclick="previewBulkImport()">Kiểm tra file</button>
+                </div>
+                <div id="bulkImportStatus" role="status" style="font-size:13px;margin:8px 0"></div>
+                <div id="bulkImportPreview" class="account-table-wrap"></div>
+                <div class="account-toolbar" style="margin-top:10px">
+                    <button class="btn btn-primary" id="bulkImportButton" type="button" onclick="importBulkAccounts()" disabled>Nhập tài khoản hợp lệ</button>
+                    <button class="btn btn-outline" id="bulkCredentialsButton" type="button" onclick="downloadBulkCredentials()" disabled>Tải thông tin đăng nhập</button>
+                </div>
+            </div>
+        </div>
+        <div class="card" style="margin-top:16px">
             <div class="card-header"><h3>➕ Thêm Tài Khoản</h3></div>
             <div class="card-body">
                 <form id="createUserForm" onsubmit="createSingleAccount(event)">
@@ -152,6 +170,9 @@
     const token=localStorage.getItem('token');if(!token)location.href='/login';
     const API={headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}};
     let currentSensitivity='high';
+    let bulkRows=[];
+    let bulkCredentials=[];
+    let bulkNextIndex=0;
     async function load(){updateAccountClassField();changeAccountRole();try{const r=await fetch('/api/auth/me',API);const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){location.href='/login'}const s=await loadStats();loadGradeChart(s);loadTrendChart(s);loadUserBreakdown();loadParentLinkOptions();loadStaffReports()}
     async function loadStats(){try{const r=await fetch('/api/admin/stats',API);const d=await r.json();document.getElementById('totalUsers').textContent=d.totalUsers||0;document.getElementById('safetyRate').textContent=(d.safetyRate||85)+'%';document.getElementById('resolvedRate').textContent=(d.resolvedRate||70)+'%';document.getElementById('activeAlerts').textContent=d.activeAlerts||0,document.getElementById('totalStudents').textContent=d.totalStudents||0,document.getElementById('totalTeachers').textContent=d.totalTeachers||0,document.getElementById('totalMessages').textContent=d.totalMessages||0,document.getElementById('totalReports').textContent=d.totalReports||0,renderAlerts(d.recentAlerts||[]);return d}catch(e){return {}}}
     async function loadGradeChart(){const svg=document.getElementById('gradeChart');try{const r=await fetch('/api/students',API);const st=await r.json();const ks=['6','7','8','9'];const colors=['var(--primary)','var(--orange)','var(--red)','var(--text3)'];const data=ks.map(k=>{const cl=st.filter(s=>(s.class_name||'').startsWith(k));return [cl.filter(s=>s.safety_score!==null&&s.safety_score>=70).length,cl.filter(s=>s.safety_score!==null&&s.safety_score>=40&&s.safety_score<70).length,cl.filter(s=>s.safety_score!==null&&s.safety_score<40).length,cl.filter(s=>s.safety_score===null).length]});const maxT=Math.max(1,...data.map(a=>a.reduce((x,y)=>x+y,0)));let html='';if(!st.length){svg.innerHTML='<text x="200" y="90" text-anchor="middle" font-size="12" fill="var(--text3)">Chưa có học sinh</text>';return}data.forEach((arr,i)=>{const x=40+i*90;const total=arr.reduce((a,b)=>a+b,0);const barH=(total/maxT)*140;let y=160;arr.forEach((v,ci)=>{if(!v)return;const h=(v/total)*barH;y-=h;html+='<rect x="'+x+'" y="'+y+'" width="60" height="'+h+'" fill="'+colors[ci]+'" opacity="0.85"/>'});html+='<text x="'+(x+30)+'" y="175" text-anchor="middle" font-size="10" fill="var(--text3)">Khối '+ks[i]+'</text>';html+='<text x="'+(x+30)+'" y="'+(total?y-6:150)+'" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text2)">'+total+'</text>'});svg.innerHTML=html}catch(e){svg.innerHTML='<text x="200" y="90" text-anchor="middle" font-size="12" fill="var(--text3)">Lỗi tải dữ liệu</text>'}}
@@ -171,6 +192,102 @@
         gradeFilter.style.display=role==='parent'?'none':'';
         if(role==='parent')gradeFilter.value='';
         loadManagedAccounts();
+    }
+    function downloadBulkTemplate(){
+        const headers=['username','email','full_name','role','class_name','phone','student_code','parent_username'];
+        const csv='\uFEFF'+headers.join(',')+'\r\n';
+        const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url;
+        link.download='edusafe_accounts_template.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+    }
+    async function previewBulkImport(){
+        const file=document.getElementById('bulkCsvFile').files[0];
+        const status=document.getElementById('bulkImportStatus');
+        const preview=document.getElementById('bulkImportPreview');
+        if(!file){status.textContent='Hãy chọn file CSV trước.';return}
+        if(bulkCredentials.length&&!confirm('Kiểm tra file mới sẽ xóa thông tin đăng nhập đang giữ trên trang. Bạn đã tải file thông tin đăng nhập trước đó chưa?'))return;
+        bulkRows=[];
+        bulkCredentials=[];
+        bulkNextIndex=0;
+        document.getElementById('bulkImportButton').textContent='Nhập tài khoản hợp lệ';
+        document.getElementById('bulkCredentialsButton').disabled=true;
+        document.getElementById('bulkImportButton').disabled=true;
+        preview.innerHTML='';
+        status.textContent='Đang kiểm tra dữ liệu...';
+        const formData=new FormData();
+        formData.append('file',file);
+        try{
+            const response=await fetch('/api/admin/users/import/preview',{method:'POST',headers:{'Authorization':'Bearer '+token},body:formData});
+            const data=await response.json();
+            if(!response.ok)throw new Error(data.error||'Không kiểm tra được file');
+            if(!data.valid){
+                const errors=data.errors||[];
+                status.textContent='Có '+(data.error_count||errors.length)+' lỗi. Không nhập được cho đến khi sửa file.';
+                preview.innerHTML='<ul style="color:var(--red);font-size:12px;padding-left:22px">'+errors.map(error=>'<li>Dòng '+error.line+': '+escapeHtml(error.message)+'</li>').join('')+'</ul>';
+                return;
+            }
+            bulkRows=data.rows||[];
+            const counts=data.counts||{};
+            status.textContent='File hợp lệ: '+data.total+' tài khoản — '+(counts.student||0)+' học sinh, '+(counts.teacher||0)+' giáo viên, '+(counts.parent||0)+' phụ huynh. Thứ tự nhập sẽ tự sắp để liên kết phụ huynh trước học sinh.';
+            const examples=bulkRows.slice(0,10);
+            preview.innerHTML='<table class="account-table"><thead><tr><th>Username</th><th>Họ tên</th><th>Vai trò</th><th>Lớp</th><th>Phụ huynh</th></tr></thead><tbody>'+
+                examples.map(row=>'<tr><td>'+escapeHtml(row.username)+'</td><td>'+escapeHtml(row.full_name)+'</td><td>'+escapeHtml(row.role)+'</td><td>'+escapeHtml(row.class_name||'—')+'</td><td>'+escapeHtml(row.parent_username||'—')+'</td></tr>').join('')+
+                '</tbody></table>'+(bulkRows.length>10?'<div style="font-size:12px;color:var(--text3);margin-top:6px">Đang xem 10 dòng đầu trong tổng số '+bulkRows.length+' dòng.</div>':'');
+            document.getElementById('bulkImportButton').disabled=false;
+        }catch(error){
+            status.textContent='Lỗi kiểm tra file: '+error.message;
+        }
+    }
+    async function importBulkAccounts(){
+        if(!bulkRows.length||bulkNextIndex>=bulkRows.length)return;
+        if(!confirm('Nhập '+(bulkRows.length-bulkNextIndex)+' tài khoản còn lại? Mỗi tài khoản sẽ có mật khẩu riêng; hãy tải và gửi file thông tin đăng nhập an toàn.'))return;
+        const button=document.getElementById('bulkImportButton');
+        const status=document.getElementById('bulkImportStatus');
+        button.disabled=true;
+        try{
+            for(let start=bulkNextIndex;start<bulkRows.length;start+=50){
+                const rows=bulkRows.slice(start,start+50);
+                const response=await fetch('/api/admin/users/import-batch',{method:'POST',headers:API.headers,body:JSON.stringify({rows})});
+                const data=await response.json();
+                if(!response.ok)throw new Error(data.error||'Lô bắt đầu ở dòng '+(start+1)+' không nhập được');
+                bulkCredentials.push(...(data.credentials||[]));
+                bulkNextIndex=start+rows.length;
+                document.getElementById('bulkCredentialsButton').disabled=bulkCredentials.length===0;
+                status.textContent='Đã nhập '+bulkNextIndex+'/'+bulkRows.length+' tài khoản. Có thể tải file thông tin đăng nhập bất cứ lúc nào.';
+            }
+            status.textContent='Hoàn tất: đã nhập '+bulkNextIndex+' tài khoản. Hãy tải file mật khẩu và lưu ở nơi an toàn.';
+            button.textContent='Đã nhập xong';
+            await loadStats();
+            await loadUserBreakdown();
+            await loadManagedAccounts();
+            await loadParentLinkOptions();
+        }catch(error){
+            status.textContent='Đã nhập '+bulkNextIndex+'/'+bulkRows.length+'. Lỗi: '+error.message+' — hãy tải thông tin đăng nhập đã tạo trước khi rời trang.';
+        }finally{
+            button.disabled=bulkNextIndex>=bulkRows.length;
+            if(bulkNextIndex<bulkRows.length&&bulkNextIndex)button.textContent='Tiếp tục nhập tài khoản còn lại';
+            document.getElementById('bulkCredentialsButton').disabled=bulkCredentials.length===0;
+        }
+    }
+    function csvCell(value){
+        let text=String(value||'');
+        if(/^[=+\-@\t\r]/.test(text))text="'"+text;
+        return '"'+text.replace(/"/g,'""')+'"';
+    }
+    function downloadBulkCredentials(){
+        if(!bulkCredentials.length)return;
+        const headers=['username','password','role','class_name','email'];
+        const rows=bulkCredentials.map(account=>[account.username,account.password,account.role,account.class_name,account.email].map(csvCell).join(','));
+        const csv='\uFEFF'+headers.join(',')+'\r\n'+rows.join('\r\n');
+        const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url;
+        link.download='edusafe_new_account_credentials.csv';
+        link.click();
+        URL.revokeObjectURL(url);
     }
     async function createSingleAccount(event){
         event.preventDefault();

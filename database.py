@@ -264,6 +264,53 @@ def create_user(username, email, password_hash, full_name, role, phone="", class
     return user_id
 
 
+def create_users_batch(users):
+    conn = get_db()
+    c = conn.cursor()
+    created = []
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        for user in users:
+            c.execute("SELECT id FROM users WHERE username=? OR email=?", (user["username"], user["email"]))
+            if c.fetchone():
+                raise ValueError(f"Tên đăng nhập hoặc email đã được sử dụng: {user['username']}")
+
+            parent_id = None
+            parent_username = user.get("parent_username", "")
+            if parent_username:
+                c.execute("SELECT id FROM users WHERE username=? AND role='parent'", (parent_username,))
+                parent = c.fetchone()
+                if not parent:
+                    raise ValueError(f"Không tìm thấy tài khoản phụ huynh: {parent_username}")
+                parent_id = parent["id"]
+
+            c.execute(
+                "INSERT INTO users "
+                "(username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    user["username"],
+                    user["email"],
+                    user["password_hash"],
+                    user["full_name"],
+                    user["role"],
+                    user.get("phone", ""),
+                    user.get("class_name", ""),
+                    parent_id,
+                    user.get("student_code", ""),
+                    now_hanoi().strftime("%Y-%m-%d %H:%M:%S"),
+                )
+            )
+            created.append(c.lastrowid)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        conn.close()
+        raise
+    conn.close()
+    return created
+
+
 def get_user_by_username(username):
     conn = get_db()
     c = conn.cursor()
