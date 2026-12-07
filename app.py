@@ -346,6 +346,37 @@ def api_login():
     })
 
 
+@app.route("/api/auth/change-password", methods=["POST"])
+@require_role("student")
+def api_change_student_password():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Vui lòng nhập thông tin đổi mật khẩu"}), 400
+
+    current_password = data.get("current_password")
+    new_password = data.get("new_password")
+    if not isinstance(current_password, str) or not isinstance(new_password, str):
+        return jsonify({"error": "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới"}), 400
+    if len(current_password.encode("utf-8")) > 72:
+        return jsonify({"error": "Mật khẩu hiện tại không đúng"}), 403
+    if len(new_password) < 6:
+        return jsonify({"error": "Mật khẩu mới phải có ít nhất 6 ký tự"}), 400
+    if len(new_password.encode("utf-8")) > 72:
+        return jsonify({"error": "Mật khẩu mới không được dài quá 72 byte"}), 400
+
+    user_id = int(g.current_user["sub"])
+    user = db.get_user_by_id(user_id)
+    if not user:
+        return jsonify({"error": "Không tìm thấy tài khoản"}), 404
+    if not verify_password(current_password, user["password_hash"]):
+        return jsonify({"error": "Mật khẩu hiện tại không đúng"}), 403
+    if verify_password(new_password, user["password_hash"]):
+        return jsonify({"error": "Mật khẩu mới phải khác mật khẩu hiện tại"}), 400
+
+    db.update_user_password(user_id, hash_password(new_password))
+    return jsonify({"success": True})
+
+
 @app.route("/api/auth/me", methods=["GET"])
 @require_auth
 def api_me():

@@ -79,6 +79,29 @@
                 </div>
             </div>
         </div>
+        <div class="card" style="margin-top:24px">
+            <div class="card-header"><h3>🔐 Bảo mật tài khoản</h3></div>
+            <div class="card-body">
+                <p style="color:var(--text2);font-size:13px;margin-top:0">Bạn có thể tự đổi mật khẩu. Hãy dùng mật khẩu riêng và không chia sẻ với người khác.</p>
+                <form id="changePasswordForm" style="max-width:420px">
+                    <div class="form-group">
+                        <label for="currentPassword">Mật khẩu hiện tại</label>
+                        <input class="form-input" id="currentPassword" type="password" autocomplete="current-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="newPassword">Mật khẩu mới</label>
+                        <input class="form-input" id="newPassword" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
+                        <small>Ít nhất 6 ký tự.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="confirmPassword">Nhập lại mật khẩu mới</label>
+                        <input class="form-input" id="confirmPassword" type="password" minlength="6" maxlength="72" autocomplete="new-password" required>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Đổi mật khẩu</button>
+                    <p id="changePasswordStatus" role="status" aria-live="polite" style="font-size:13px"></p>
+                </form>
+            </div>
+        </div>
     </div>
     <script>
     const token=localStorage.getItem('token');if(!token)location.href='/login';const u=JSON.parse(localStorage.getItem('user')||'{}');if(u.role!=='student')location.href='/login';
@@ -88,6 +111,23 @@
     async function loadQuiz(){try{const r=await fetch('/api/quiz/score',API);const d=await r.json();document.getElementById('quizScore').textContent=d.score||0;document.getElementById('totalPoints').textContent=(d.score||0)*10}catch(e){}}
     load();loadMoods();loadQuiz();
     setInterval(function(){loadMoods()},10000);
+    document.getElementById('changePasswordForm').addEventListener('submit',async function(event){
+        event.preventDefault();
+        const status=document.getElementById('changePasswordStatus');
+        const currentPassword=document.getElementById('currentPassword').value;
+        const newPassword=document.getElementById('newPassword').value;
+        const confirmPassword=document.getElementById('confirmPassword').value;
+        if(newPassword!==confirmPassword){status.textContent='Mật khẩu mới nhập lại chưa khớp.';return}
+        status.textContent='Đang cập nhật mật khẩu...';
+        try{
+            const response=await fetch('/api/auth/change-password',{method:'POST',headers:API.headers,body:JSON.stringify({current_password:currentPassword,new_password:newPassword})});
+            const result=await response.json();
+            if(!response.ok){status.textContent=result.error||'Không đổi được mật khẩu.';return}
+            status.textContent='Đổi mật khẩu thành công. Đang chuyển về trang đăng nhập...';
+            localStorage.removeItem('token');localStorage.removeItem('user');
+            setTimeout(function(){location.href='/login'},1200);
+        }catch(e){status.textContent='Không kết nối được máy chủ. Vui lòng thử lại.'}
+    });
     async function delMood(id){if(!confirm('Xóa nhật ký này?'))return;await fetch('/api/mood/'+id,{method:'DELETE',headers:{'Authorization':'Bearer '+token}});loadMoods()}
     function toggleAllMood(v){document.querySelectorAll('.mood-cb').forEach(c=>c.checked=v)}
     async function deleteSelected(){const ids=[...document.querySelectorAll('.mood-cb:checked')].map(c=>c.value);if(!ids.length){alert('Chưa chọn nhật ký nào');return}if(!confirm('Xóa '+ids.length+' nhật ký đã chọn?'))return;for(const id of ids){await fetch('/api/mood/'+id,{method:'DELETE',headers:{'Authorization':'Bearer '+token}})}loadMoods()}
