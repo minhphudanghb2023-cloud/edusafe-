@@ -54,7 +54,7 @@
         
         <div class="header">
             <h1>🛡️ Backup & Bảo vệ dữ liệu</h1>
-            <p>Tự động backup mỗi 4 giờ • Dữ liệu lưu vĩnh viễn trên OneDrive • Khôi phục khi cần</p>
+            <p id="backupIntro">Tự động backup mỗi 4 giờ • Dữ liệu lưu vĩnh viễn trên OneDrive • Khôi phục khi cần</p>
         </div>
 
         <!-- Thống kê -->
@@ -81,7 +81,7 @@
             <!-- Backup thủ công -->
             <div class="card">
                 <h2>💾 Backup ngay</h2>
-                <p>Tạo backup thủ công ngay lập tức. Dữ liệu sẽ được lưu vào <strong>OneDrive</strong> (không bao giờ mất) và <strong>Local</strong> (truy cập nhanh).</p>
+                <p id="backupInfo">Tạo backup thủ công ngay lập tức. Dữ liệu sẽ được lưu vào <strong>OneDrive</strong> (không bao giờ mất) và <strong>Local</strong> (truy cập nhanh).</p>
                 <button class="btn btn-primary" onclick="createBackup()" id="backupBtn">
                     🔄 Tạo backup ngay
                 </button>
@@ -105,7 +105,7 @@
             <!-- Import dữ liệu -->
             <div class="card">
                 <h2>📥 Import dữ liệu</h2>
-                <p>Khôi phục dữ liệu từ file JSON đã export trước đó. <strong>Cảnh báo:</strong> Dữ liệu cũ sẽ được backup trước khi import.</p>
+                <p id="restoreInfo">Khôi phục dữ liệu từ file JSON đã export trước đó. <strong>Cảnh báo:</strong> Dữ liệu cũ sẽ được backup trước khi import.</p>
                 <div class="upload-area" onclick="document.getElementById('importFile').click()">
                     <input type="file" id="importFile" accept=".json" onchange="importData(this)">
                     <div style="font-size: 48px; margin-bottom: 12px;">📁</div>
@@ -121,8 +121,7 @@
                 <div style="background: #f9f9f9; padding: 16px; border-radius: 8px; font-size: 13px; line-height: 2;">
                     <div>🕐 Backup tự động: <strong id="autoHours">-</strong></div>
                     <div>📦 Giữ lại: <strong id="maxBackups">-</strong> bản</div>
-                    <div>📍 OneDrive: <strong>~/OneDrive/EduSafe_Backup</strong></div>
-                    <div>📁 Local: <strong>./backups</strong></div>
+                    <div id="backupLocations">📍 OneDrive: <strong>~/OneDrive/EduSafe_Backup</strong><br>📁 Local: <strong>./backups</strong></div>
                 </div>
             </div>
         </div>
@@ -146,12 +145,20 @@
             try {
                 const r = await fetch('/api/backup/stats', {headers: API_HEADERS});
                 const d = await r.json();
-                document.getElementById('dbSize').textContent = d.db_size_mb + ' MB';
+                const usesPostgres = d.database_backend === 'postgresql';
+                document.getElementById('dbSize').textContent = usesPostgres ? 'Neon PostgreSQL' : d.db_size_mb + ' MB';
                 document.getElementById('totalBackups').textContent = d.total_backups;
                 document.getElementById('localBackups').textContent = d.local_backups;
                 document.getElementById('onedriveBackups').textContent = d.onedrive_backups;
-                document.getElementById('autoHours').textContent = d.auto_backup_hours + ' giờ';
-                document.getElementById('maxBackups').textContent = d.max_backups;
+                document.getElementById('autoHours').textContent = usesPostgres ? 'Do Neon quản lý' : d.auto_backup_hours + ' giờ';
+                document.getElementById('maxBackups').textContent = usesPostgres ? 'Không áp dụng' : d.max_backups;
+                if (usesPostgres) {
+                    document.getElementById('backupIntro').textContent = 'Database đang chạy trên Neon PostgreSQL. Quản lý backup trong Neon Console.';
+                    document.getElementById('backupInfo').textContent = 'Backup file SQLite không áp dụng cho Neon. Dùng Neon Console để sao lưu và khôi phục PostgreSQL.';
+                    document.getElementById('backupLocations').textContent = '📍 Backup database: Neon Console';
+                    document.getElementById('backupBtn').disabled = true;
+                    document.getElementById('restoreInfo').textContent = 'Import sẽ ghi dữ liệu vào Neon PostgreSQL. Hãy tạo backup trong Neon Console trước khi khôi phục.';
+                }
             } catch(e) { console.error(e); }
         }
 

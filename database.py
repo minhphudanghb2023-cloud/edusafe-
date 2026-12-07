@@ -2,6 +2,8 @@ import sqlite3
 import os
 import json
 from datetime import datetime, timezone, timedelta
+import psycopg
+from psycopg.rows import dict_row
 
 # Múi giờ Hà Nội (UTC+7)
 HANOI_TZ = timezone(timedelta(hours=7))
@@ -10,17 +12,91 @@ def now_hanoi():
     """Lấy thời gian hiện tại theo giờ Hà Nội"""
     return datetime.now(HANOI_TZ)
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "edusafe.db")
+DB_PATH = os.getenv("EDUSAFE_SQLITE_PATH", os.path.join(os.path.dirname(__file__), "edusafe.db"))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+USING_POSTGRES = bool(DATABASE_URL)
+if os.getenv("RENDER_SERVICE_ID") and not USING_POSTGRES:
+    raise RuntimeError("DATABASE_URL is required on Render; refusing to use ephemeral SQLite storage.")
+IntegrityError = psycopg.IntegrityError if USING_POSTGRES else sqlite3.IntegrityError
+
+
+def _replace_sqlite_placeholders(query):
+    """Translate SQLite parameter markers without changing quoted question marks."""
+    result = []
+    in_single_quote = False
+    in_double_quote = False
+    index = 0
+
+    while index < len(query):
+        char = query[index]
+        if char == "'" and not in_double_quote:
+            if in_single_quote and index + 1 < len(query) and query[index + 1] == "'":
+                result.append("''")
+                index += 2
+                continue
+            in_single_quote = not in_single_quote
+        elif char == '"' and not in_single_quote:
+            if in_double_quote and index + 1 < len(query) and query[index + 1] == '"':
+                result.append('""')
+                index += 2
+                continue
+            in_double_quote = not in_double_quote
+
+        result.append("%s" if char == "?" and not in_single_quote and not in_double_quote else char)
+        index += 1
+
+    return "".join(result)
+
+
+class _PostgresCursor:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def execute(self, query, params=None):
+        query = _replace_sqlite_placeholders(query)
+        if params is None:
+            self._cursor.execute(query)
+        else:
+            self._cursor.execute(query, params)
+        return self
+
+    def executemany(self, query, params_seq):
+        self._cursor.executemany(_replace_sqlite_placeholders(query), params_seq)
+        return self
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+
+class _PostgresConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def cursor(self):
+        return _PostgresCursor(self._connection.cursor())
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+
+def _execute_schema(cursor, statement):
+    if USING_POSTGRES:
+        statement = statement.replace(
+            "INTEGER PRIMARY KEY AUTOINCREMENT",
+            "SERIAL PRIMARY KEY",
+        )
+    cursor.execute(statement)
 
 
 def archive_yesterday_moods():
     """Chuyen nhat ky cu (truoc hom nay) vao bang luu tru va xoa khoi bang chinh."""
     conn = get_db()
     c = conn.cursor()
-    today = now_hanoi().date().isoformat()
+    today = now_hanoi().date() if USING_POSTGRES else now_hanoi().date().isoformat()
+    date_expression = "created_at::date" if USING_POSTGRES else "substr(created_at,1,10)"
     c.execute("INSERT INTO mood_logs_archive (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)"
-              " SELECT id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at FROM mood_logs WHERE substr(created_at,1,10) < ?", (today,))
-    c.execute("DELETE FROM mood_logs WHERE substr(created_at,1,10) < ?", (today,))
+              f" SELECT id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at FROM mood_logs WHERE {date_expression} < ?", (today,))
+    c.execute(f"DELETE FROM mood_logs WHERE {date_expression} < ?", (today,))
     conn.commit()
     conn.close()
 
@@ -66,16 +142,45 @@ def get_mood_streak(user_id):
 
 
 def get_db():
+    if USING_POSTGRES:
+        connection = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        return _PostgresConnection(connection)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def reset_id_sequence(table, connection=None):
+    """Advance a PostgreSQL serial sequence after restoring explicit IDs."""
+    if not USING_POSTGRES:
+        return
+    if table not in {"users", "mood_logs", "reports"}:
+        raise ValueError(f"Unsupported serial table: {table}")
+
+    owns_connection = connection is None
+    conn = connection or get_db()
+    try:
+        c = conn.cursor()
+        c.execute(
+            f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+            f"COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM {table}"
+        )
+        if owns_connection:
+            conn.commit()
+    except Exception:
+        if owns_connection:
+            conn.rollback()
+        raise
+    finally:
+        if owns_connection:
+            conn.close()
 
 
 def init_db():
     conn = get_db()
     c = conn.cursor()
 
-    c.execute("""CREATE TABLE IF NOT EXISTS users (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL,
         email TEXT UNIQUE NOT NULL,
@@ -91,7 +196,7 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS sessions (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session_id TEXT UNIQUE NOT NULL,
         user_id INTEGER,
@@ -100,7 +205,7 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS messages (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session_id TEXT NOT NULL,
         role TEXT NOT NULL,
@@ -109,7 +214,7 @@ def init_db():
         FOREIGN KEY (session_id) REFERENCES sessions(session_id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS mood_logs (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS mood_logs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
         mood TEXT DEFAULT 'binhthuong',
@@ -122,37 +227,34 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""");
-    try:
-        c.execute("ALTER TABLE mood_logs ADD COLUMN period TEXT DEFAULT ''")
-    except Exception:
-        pass
+    if USING_POSTGRES:
+        c.execute("ALTER TABLE mood_logs ADD COLUMN IF NOT EXISTS period TEXT DEFAULT ''")
+    else:
+        try:
+            c.execute("ALTER TABLE mood_logs ADD COLUMN period TEXT DEFAULT ''")
+        except sqlite3.OperationalError:
+            pass
 
     # Archive gach tung nhat ky cu (truoc hom nay)
-    try:
-        c.execute("CREATE TABLE IF NOT EXISTS mood_logs_archive (id INTEGER, user_id INTEGER, mood TEXT, mood_emoji TEXT, mood_label TEXT, note TEXT, safety_score INTEGER, risk_level TEXT, period TEXT, created_at TIMESTAMP)")
-    except Exception:
-        pass
+    _execute_schema(c, "CREATE TABLE IF NOT EXISTS mood_logs_archive (id INTEGER, user_id INTEGER, mood TEXT, mood_emoji TEXT, mood_label TEXT, note TEXT, safety_score INTEGER, risk_level TEXT, period TEXT, created_at TIMESTAMP)")
 
     # Thung rac - luu tam nhat ky da xoa
-    try:
-        c.execute("""CREATE TABLE IF NOT EXISTS mood_logs_trash (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            original_id INTEGER,
-            user_id INTEGER,
-            mood TEXT DEFAULT 'binhthuong',
-            mood_emoji TEXT DEFAULT '',
-            mood_label TEXT DEFAULT '',
-            note TEXT DEFAULT '',
-            safety_score INTEGER DEFAULT 85,
-            risk_level TEXT DEFAULT 'low',
-            period TEXT DEFAULT '',
-            created_at TIMESTAMP,
-            deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )""")
-    except Exception:
-        pass
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS mood_logs_trash (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        original_id INTEGER,
+        user_id INTEGER,
+        mood TEXT DEFAULT 'binhthuong',
+        mood_emoji TEXT DEFAULT '',
+        mood_label TEXT DEFAULT '',
+        note TEXT DEFAULT '',
+        safety_score INTEGER DEFAULT 85,
+        risk_level TEXT DEFAULT 'low',
+        period TEXT DEFAULT '',
+        created_at TIMESTAMP,
+        deleted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS reports (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS reports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
         student_name TEXT DEFAULT '',
@@ -169,7 +271,7 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS staff_reports (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS staff_reports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         teacher_id INTEGER NOT NULL,
         teacher_name TEXT NOT NULL,
@@ -183,7 +285,7 @@ def init_db():
         updated_at TEXT NOT NULL
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS alerts (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS alerts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
         title TEXT NOT NULL,
@@ -196,7 +298,7 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS risk_assessments (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS risk_assessments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session_id TEXT,
         user_id INTEGER,
@@ -208,7 +310,7 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS quiz_scores (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS quiz_scores (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER UNIQUE,
         score INTEGER DEFAULT 0,
@@ -217,13 +319,13 @@ def init_db():
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS config (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS config (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         key TEXT UNIQUE NOT NULL,
         value TEXT NOT NULL
     )""")
 
-    c.execute("""CREATE TABLE IF NOT EXISTS student_notes (
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS student_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         student_id INTEGER NOT NULL,
         teacher_id INTEGER,
@@ -240,8 +342,14 @@ def _seed_data(c):
 
     c.execute("SELECT COUNT(*) as cnt FROM users")
     if c.fetchone()["cnt"] == 0:
+        admin_password = os.getenv("INITIAL_ADMIN_PASSWORD")
+        if USING_POSTGRES and not admin_password:
+            print("[Database] Set INITIAL_ADMIN_PASSWORD to create the first Neon admin account.")
+            return
+        if not admin_password:
+            admin_password = "admin123"
         users = [
-            ("admin", "admin@edusafe.vn", hash_password("admin123"), "Quản trị viên", "admin", "0123456789", "", None, "ADMIN01"),
+            ("admin", "admin@edusafe.vn", hash_password(admin_password), "Quản trị viên", "admin", "0123456789", "", None, "ADMIN01"),
         ]
         c.executemany("INSERT INTO users (username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
                       [(u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], now_hanoi().strftime("%Y-%m-%d %H:%M:%S")) for u in users])
@@ -256,9 +364,9 @@ def _seed_data(c):
 def create_user(username, email, password_hash, full_name, role, phone="", class_name="", parent_id=None, student_code=""):
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT INTO users (username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    c.execute("INSERT INTO users (username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id",
               (username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")))
-    user_id = c.lastrowid
+    user_id = c.fetchone()["id"]
     conn.commit()
     conn.close()
     return user_id
@@ -269,7 +377,6 @@ def create_users_batch(users):
     c = conn.cursor()
     created = []
     try:
-        c.execute("BEGIN IMMEDIATE")
         for user in users:
             c.execute("SELECT id FROM users WHERE username=? OR email=?", (user["username"], user["email"]))
             if c.fetchone():
@@ -287,7 +394,7 @@ def create_users_batch(users):
             c.execute(
                 "INSERT INTO users "
                 "(username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id",
                 (
                     user["username"],
                     user["email"],
@@ -301,7 +408,7 @@ def create_users_batch(users):
                     now_hanoi().strftime("%Y-%m-%d %H:%M:%S"),
                 )
             )
-            created.append(c.lastrowid)
+            created.append(c.fetchone()["id"])
         conn.commit()
     except Exception:
         conn.rollback()
@@ -383,7 +490,6 @@ def delete_user(user_id):
 def link_parent_to_student(parent_id, student_id):
     conn = get_db()
     c = conn.cursor()
-    c.execute("BEGIN IMMEDIATE")
     c.execute("SELECT role FROM users WHERE id=?", (parent_id,))
     parent = c.fetchone()
     c.execute("SELECT role, parent_id FROM users WHERE id=?", (student_id,))
@@ -643,9 +749,9 @@ def get_all_mood_logs():
 def create_report(user_id, student_name, class_name, report_type, description, location, witnesses, severity):
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT INTO reports (user_id, student_name, class_name, report_type, description, location, witnesses, severity, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+    c.execute("INSERT INTO reports (user_id, student_name, class_name, report_type, description, location, witnesses, severity, created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
               (user_id, student_name, class_name, report_type, description, location, witnesses, severity, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")))
-    report_id = c.lastrowid
+    report_id = c.fetchone()["id"]
     c.execute("INSERT INTO alerts (user_id, title, message, severity, target_role, created_at) VALUES (?,?,?,?,?,?)",
               (user_id, f"Báo cáo mới: {report_type}", f"Một học sinh gửi báo cáo ẩn danh", severity, "teacher", now_hanoi().strftime("%Y-%m-%d %H:%M:%S")))
     conn.commit()
@@ -693,10 +799,10 @@ def create_staff_report(teacher_id, teacher_name, class_name, title, description
     c.execute(
         "INSERT INTO staff_reports "
         "(teacher_id, teacher_name, class_name, title, description, priority, created_at, updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?)",
+        "VALUES (?,?,?,?,?,?,?,?) RETURNING id",
         (teacher_id, teacher_name, class_name, title, description, priority, now, now),
     )
-    report_id = c.lastrowid
+    report_id = c.fetchone()["id"]
     c.execute(
         "INSERT INTO alerts (user_id, title, message, severity, target_role, created_at) VALUES (?,?,?,?,?,?)",
         (
@@ -829,7 +935,11 @@ def get_latest_risk_assessment(user_id):
 def save_quiz_score(user_id, score, total):
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT OR REPLACE INTO quiz_scores (user_id, score, total, created_at) VALUES (?,?,?,?)", (user_id, score, total, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")))
+    c.execute(
+        "INSERT INTO quiz_scores (user_id, score, total, created_at) VALUES (?,?,?,?) "
+        "ON CONFLICT (user_id) DO UPDATE SET score=excluded.score, total=excluded.total, created_at=excluded.created_at",
+        (user_id, score, total, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")),
+    )
     conn.commit()
     conn.close()
 
@@ -847,7 +957,11 @@ def get_quiz_score(user_id):
 def save_config(key, value):
     conn = get_db()
     c = conn.cursor()
-    c.execute("INSERT OR REPLACE INTO config (key, value) VALUES (?,?)", (key, value))
+    c.execute(
+        "INSERT INTO config (key, value) VALUES (?,?) "
+        "ON CONFLICT (key) DO UPDATE SET value=excluded.value",
+        (key, value),
+    )
     conn.commit()
     conn.close()
 
@@ -877,6 +991,3 @@ def get_student_notes(student_id):
     rows = c.fetchall()
     conn.close()
     return [dict(r) for r in rows]
-
-
-init_db()

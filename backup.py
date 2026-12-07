@@ -42,6 +42,14 @@ def backup_database(source=None, backup_type="manual"):
     Backup database đến thư mục local và OneDrive
     backup_type: "manual", "auto", "pre_update", "daily"
     """
+    import database as db
+
+    if db.USING_POSTGRES:
+        return {
+            "success": False,
+            "error": "File-based backups are unavailable for PostgreSQL. Use Neon database backups instead.",
+        }
+
     ensure_backup_dirs()
     source = source or BACKUP_CONFIG["db_file"]
     
@@ -222,84 +230,75 @@ def import_data(data):
     Import dữ liệu từ file JSON
     """
     import database as db
-    
+
+    imported = {"users": 0, "mood_logs": 0, "reports": 0}
+    conn = None
     try:
         conn = db.get_db()
         c = conn.cursor()
-        
-        imported = {"users": 0, "mood_logs": 0, "reports": 0}
-        
-        # Import users
         for user in data.get("data", {}).get("users", []):
-            try:
-                c.execute("""
-                    INSERT OR IGNORE INTO users (id, username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, is_active, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    user.get("id"), user.get("username"), user.get("email"),
-                    user.get("password_hash"), user.get("full_name"), user.get("role"),
-                    user.get("phone"), user.get("class_name"), user.get("parent_id"),
-                    user.get("student_code"), user.get("is_active", 1), user.get("created_at")
-                ))
-                imported["users"] += 1
-            except Exception:
-                pass
-        
-        # Import mood_logs
+            c.execute("""
+                INSERT INTO users (id, username, email, password_hash, full_name, role, phone, class_name, parent_id, student_code, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+            """, (
+                user.get("id"), user.get("username"), user.get("email"),
+                user.get("password_hash"), user.get("full_name"), user.get("role"),
+                user.get("phone"), user.get("class_name"), user.get("parent_id"),
+                user.get("student_code"), user.get("is_active", 1), user.get("created_at")
+            ))
+            imported["users"] += max(c.rowcount, 0)
+
         for log in data.get("data", {}).get("mood_logs", []):
-            try:
-                c.execute("""
-                    INSERT OR IGNORE INTO mood_logs (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    log.get("id"), log.get("user_id"), log.get("mood"),
-                    log.get("mood_emoji"), log.get("mood_label"), log.get("note"),
-                    log.get("safety_score"), log.get("risk_level"), log.get("period"),
-                    log.get("created_at")
-                ))
-                imported["mood_logs"] += 1
-            except Exception:
-                pass
-        
-        # Import mood_logs_archive
+            c.execute("""
+                INSERT INTO mood_logs (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+            """, (
+                log.get("id"), log.get("user_id"), log.get("mood"),
+                log.get("mood_emoji"), log.get("mood_label"), log.get("note"),
+                log.get("safety_score"), log.get("risk_level"), log.get("period"),
+                log.get("created_at")
+            ))
+            imported["mood_logs"] += max(c.rowcount, 0)
+
         for log in data.get("data", {}).get("mood_archive", []):
-            try:
-                c.execute("""
-                    INSERT OR IGNORE INTO mood_logs_archive (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    log.get("id"), log.get("user_id"), log.get("mood"),
-                    log.get("mood_emoji"), log.get("mood_label"), log.get("note"),
-                    log.get("safety_score"), log.get("risk_level"), log.get("period"),
-                    log.get("created_at")
-                ))
-                imported["mood_logs"] += 1
-            except Exception:
-                pass
-        
-        # Import reports
+            c.execute("""
+                INSERT INTO mood_logs_archive (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+            """, (
+                log.get("id"), log.get("user_id"), log.get("mood"),
+                log.get("mood_emoji"), log.get("mood_label"), log.get("note"),
+                log.get("safety_score"), log.get("risk_level"), log.get("period"),
+                log.get("created_at")
+            ))
+            imported["mood_logs"] += max(c.rowcount, 0)
+
         for report in data.get("data", {}).get("reports", []):
-            try:
-                c.execute("""
-                    INSERT OR IGNORE INTO reports (id, user_id, student_name, class_name, report_type, description, location, witnesses, severity, status, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    report.get("id"), report.get("user_id"), report.get("student_name"),
-                    report.get("class_name"), report.get("report_type"), report.get("description"),
-                    report.get("location"), report.get("witnesses"), report.get("severity"),
-                    report.get("status"), report.get("created_at")
-                ))
-                imported["reports"] += 1
-            except Exception:
-                pass
-        
+            c.execute("""
+                INSERT INTO reports (id, user_id, student_name, class_name, report_type, description, location, witnesses, severity, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+            """, (
+                report.get("id"), report.get("user_id"), report.get("student_name"),
+                report.get("class_name"), report.get("report_type"), report.get("description"),
+                report.get("location"), report.get("witnesses"), report.get("severity"),
+                report.get("status"), report.get("created_at")
+            ))
+            imported["reports"] += max(c.rowcount, 0)
+
+        for table in ("users", "mood_logs", "reports"):
+            db.reset_id_sequence(table, conn)
         conn.commit()
-        conn.close()
-        
         return {"success": True, "imported": imported}
-        
     except Exception as e:
+        if conn:
+            conn.rollback()
         return {"error": str(e)}
+    finally:
+        if conn:
+            conn.close()
 
 def get_backup_list():
     """Lấy danh sách backup hiện có"""
@@ -330,6 +329,11 @@ def get_backup_list():
 
 def start_auto_backup():
     """Khởi động thread backup tự động"""
+    import database as db
+
+    if db.USING_POSTGRES:
+        return
+
     def backup_loop():
         while True:
             time.sleep(BACKUP_CONFIG["auto_backup_hours"] * 3600)  # Chờ N giờ

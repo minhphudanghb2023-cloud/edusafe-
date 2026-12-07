@@ -3,7 +3,6 @@ import json
 import profile
 import uuid
 import re
-import sqlite3
 import csv
 import io
 import secrets
@@ -11,6 +10,14 @@ import requests
 from datetime import datetime, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, send_file
 from dotenv import load_dotenv
+
+load_dotenv()
+
+if os.getenv("RENDER_SERVICE_ID"):
+    missing_env = [name for name in ("DATABASE_URL", "SECRET_KEY", "JWT_SECRET") if not os.getenv(name)]
+    if missing_env:
+        raise RuntimeError(f"Missing required Render environment variables: {', '.join(missing_env)}")
+
 import database as db
 import ai_brain
 import backup as backup_module
@@ -27,7 +34,7 @@ def now_hanoi():
     """Lay thoi gian hien tai theo gio Ha Noi"""
     return datetime.now(HANOI_TZ)
 
-load_dotenv()
+db.init_db()
 
 try:
     db.archive_yesterday_moods()
@@ -35,11 +42,14 @@ except Exception as e:
     print("archive error:", e)
 
 # Backup khi khoi dong + bat dau auto-backup
-try:
-    backup_module.backup_database(backup_type="startup")
-    backup_module.start_auto_backup()
-except Exception as e:
-    print("backup init error:", e)
+if db.USING_POSTGRES:
+    print("[Backup] PostgreSQL backups are managed by Neon; local SQLite backups are disabled.")
+else:
+    try:
+        backup_module.backup_database(backup_type="startup")
+        backup_module.start_auto_backup()
+    except Exception as e:
+        print("backup init error:", e)
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.secret_key = os.getenv("SECRET_KEY", "edusafe-secret")
@@ -514,7 +524,7 @@ def api_import_users_batch():
         db.create_users_batch(users)
     except ValueError as error:
         return jsonify({"error": str(error)}), 409
-    except sqlite3.IntegrityError:
+    except db.IntegrityError:
         return jsonify({"error": "Username hoặc email đã được sử dụng"}), 409
     return jsonify({"success": True, "count": len(users), "credentials": credentials}), 201
 
@@ -567,7 +577,7 @@ def api_create_user():
             class_name,
             student_code=student_code,
         )
-    except sqlite3.IntegrityError:
+    except db.IntegrityError:
         return jsonify({"error": "Tên đăng nhập hoặc email đã được sử dụng"}), 409
     return jsonify({"success": True, "user_id": user_id}), 201
 
@@ -1294,8 +1304,12 @@ def api_backup_create():
 @require_role("admin")
 def api_backup_list():
     """Xem danh sách backup"""
-    backups = backup_module.get_backup_list()
-    return jsonify({"backups": backups, "config": backup_module.BACKUP_CONFIG})
+    backups = [] if db.USING_POSTGRES else backup_module.get_backup_list()
+    return jsonify({
+        "backups": backups,
+        "config": backup_module.BACKUP_CONFIG,
+        "database_backend": "postgresql" if db.USING_POSTGRES else "sqlite",
+    })
 
 
 @app.route("/api/backup/export", methods=["GET"])
@@ -1336,8 +1350,10 @@ def api_backup_restore():
     try:
         data = json.load(file)
         
-        # Backup trước khi restore
-        backup_module.backup_database(backup_type="pre_restore")
+        if not db.USING_POSTGRES:
+            backup_result = backup_module.backup_database(backup_type="pre_restore")
+            if not backup_result.get("success"):
+                return jsonify({"error": backup_result.get("error", "Không thể backup trước khi khôi phục")}), 503
         
         result = backup_module.import_data(data)
         return jsonify(result)
@@ -1369,24 +1385,25 @@ def api_backup_download(filename):
 @require_role("admin")
 def api_backup_stats():
     """Thống kê backup và dung lượng"""
-    backups = backup_module.get_backup_list()
+    backups = [] if db.USING_POSTGRES else backup_module.get_backup_list()
     
     total_size_local = sum(b["size"] for b in backups if b["location"] == "local")
     total_size_onedrive = sum(b["size"] for b in backups if b["location"] == "onedrive")
     
-    db_size = 0
-    if os.path.exists(backup_module.BACKUP_CONFIG["db_file"]):
+    db_size = None if db.USING_POSTGRES else 0
+    if not db.USING_POSTGRES and os.path.exists(backup_module.BACKUP_CONFIG["db_file"]):
         db_size = os.path.getsize(backup_module.BACKUP_CONFIG["db_file"])
     
     return jsonify({
-        "db_size_mb": round(db_size / (1024*1024), 2),
+        "database_backend": "postgresql" if db.USING_POSTGRES else "sqlite",
+        "db_size_mb": round(db_size / (1024*1024), 2) if db_size is not None else None,
         "total_backups": len(backups),
         "local_backups": len([b for b in backups if b["location"] == "local"]),
         "onedrive_backups": len([b for b in backups if b["location"] == "onedrive"]),
         "total_size_local_mb": round(total_size_local / (1024*1024), 2),
         "total_size_onedrive_mb": round(total_size_onedrive / (1024*1024), 2),
-        "auto_backup_hours": backup_module.BACKUP_CONFIG["auto_backup_hours"],
-        "max_backups": backup_module.BACKUP_CONFIG["max_backups"],
+        "auto_backup_hours": None if db.USING_POSTGRES else backup_module.BACKUP_CONFIG["auto_backup_hours"],
+        "max_backups": None if db.USING_POSTGRES else backup_module.BACKUP_CONFIG["max_backups"],
     })
 
 
