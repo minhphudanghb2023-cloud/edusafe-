@@ -243,16 +243,26 @@
     }
     async function importBulkAccounts(){
         if(!bulkRows.length||bulkNextIndex>=bulkRows.length)return;
-        if(!confirm('Nhập '+(bulkRows.length-bulkNextIndex)+' tài khoản còn lại? Mỗi tài khoản sẽ có mật khẩu riêng; hãy tải và gửi file thông tin đăng nhập an toàn.'))return;
+        if(!confirm('Nhập '+(bulkRows.length-bulkNextIndex)+' tài khoản còn lại từ file CSV đã kiểm tra? Không cần nhập thêm trong hộp này. Mỗi tài khoản sẽ có mật khẩu riêng; hãy tải và gửi file thông tin đăng nhập an toàn.'))return;
         const button=document.getElementById('bulkImportButton');
         const status=document.getElementById('bulkImportStatus');
+        const batchSize=5;
+        const importStartIndex=bulkNextIndex;
+        const totalBatches=Math.ceil((bulkRows.length-importStartIndex)/batchSize);
         button.disabled=true;
+        status.textContent='Đang bắt đầu nhập '+bulkRows.length+' tài khoản...';
         try{
-            for(let start=bulkNextIndex;start<bulkRows.length;start+=50){
-                const rows=bulkRows.slice(start,start+50);
+            for(let start=bulkNextIndex;start<bulkRows.length;start+=batchSize){
+                const rows=bulkRows.slice(start,start+batchSize);
+                const batchNumber=Math.floor((start-importStartIndex)/batchSize)+1;
+                status.textContent='Đang gửi lô '+batchNumber+'/'+totalBatches+' ('+(start+1)+'-'+(start+rows.length)+'/'+bulkRows.length+')...';
                 const response=await fetch('/api/admin/users/import-batch',{method:'POST',headers:API.headers,body:JSON.stringify({rows})});
-                const data=await response.json();
+                let data={};
+                try{data=await response.json()}catch(e){
+                    throw new Error('Máy chủ trả phản hồi không đọc được (HTTP '+response.status+'). Hãy kiểm tra danh sách tài khoản trước khi thử lại.');
+                }
                 if(!response.ok)throw new Error(data.error||'Lô bắt đầu ở dòng '+(start+1)+' không nhập được');
+                if(!data.success)throw new Error(data.error||'Máy chủ chưa xác nhận lô tài khoản này.');
                 bulkCredentials.push(...(data.credentials||[]));
                 bulkNextIndex=start+rows.length;
                 document.getElementById('bulkCredentialsButton').disabled=bulkCredentials.length===0;
