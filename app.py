@@ -1535,11 +1535,6 @@ def admin_page():
     return render_template("admin.html")
 
 
-@app.route("/admin/backup")
-def admin_backup_page():
-    return render_template("admin_backup.html")
-
-
 if __name__ == "__main__":
     # threaded=True cho phep xu ly nhieu user cung luc (giam lag)
     app.run(debug=False, host="0.0.0.0", port=int(os.environ.get("PORT", 3000)), threaded=True)
