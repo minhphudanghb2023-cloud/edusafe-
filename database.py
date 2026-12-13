@@ -728,9 +728,9 @@ def get_mood_logs(user_id=None, limit=30):
     conn = get_db()
     c = conn.cursor()
     if user_id:
-        c.execute("SELECT * FROM mood_logs WHERE user_id=? ORDER BY created_at DESC LIMIT ?", (user_id, limit))
+        c.execute("SELECT * FROM mood_logs WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT ?", (user_id, limit))
     else:
-        c.execute("SELECT * FROM mood_logs ORDER BY created_at DESC LIMIT ?", (limit,))
+        c.execute("SELECT * FROM mood_logs ORDER BY created_at DESC, id DESC LIMIT ?", (limit,))
     rows = c.fetchall()
     conn.close()
     return [dict(r) for r in rows]

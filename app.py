@@ -80,24 +80,7 @@ def auto_archive_daily():
     except Exception as e:
         print("auto archive error:", e)
 
-API_BASE = "https://opencode.ai/zen/v1"
-MODELS = {
-    "gemini-3.5-flash-lite": {"name": "Gemini 3.5 Flash Lite"},
-    "deepseek-v2-flash": {"name": "DeepSeek V2 Flash"},
-    "deepseek-v4.1-flash": {"name": "DeepSeek V4.1 Flash"},
-    "gpt-5-nano": {"name": "GPT-5 Nano"},
-    "muse-spark-1.3": {"name": "Muse Spark 1.3"},
-}
-
-# Thu tuu tien model re -> dat khi goi AI (model dau tien la mac dinh)
-MODEL_FALLBACK_CHAIN = [
-    "gemini-3.5-flash-lite",
-    "deepseek-v4.1-flash",
-    "deepseek-v2-flash",
-    "gpt-5-nano",
-    "muse-spark-1.3",
-]
-DEFAULT_MODEL = MODEL_FALLBACK_CHAIN[0]
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 def strip_accents(s):
     """Bo dau tieng Viet de so khop tu khoa (vd 'bị đánh' -> 'bi danh')."""
@@ -113,12 +96,6 @@ VIOLENCE_KEYWORDS = {
     "medium": [r"\bdao\b",r"danh\s*nhau", r"danh\s*nguoi", r"bao\s*luc", r"de\s*doa", r"quay\s*roi", r"tat\s*mat", r"tat\s*vao", r"dam\s*da"],
     "low": [r"bi\s*bat\s*nat", r"treu\s*choc", r"treu", r"choc", r"co\s*lap", r"tay\s*chay", r"ban\s*be\s*ghet", r"so\s*di\s*hoc", r"buon\s*ba", r"noi\s*xau", r"\bdanh\b", r"bi\s*ham\s*doa", r"ham\s*doa"],
 }
-
-SYSTEM_PROMPT = """Bạn là AI Trợ Lý Phòng Chống Bạo Lực Học Đường.
-NHIỆM VỤ: Tư vấn, phát hiện nguy cơ, hướng dẫn kỹ năng đối phó, kết nối hỗ trợ.
-Khi phát hiện nguy cơ, thêm [RISK_LEVEL:critical/high/medium/low].
-Hotline: 111. Trả lời tiếng Việt, ngắn gọn, dễ hiểu."""
-
 
 def detect_violence(text):
     text_lower = strip_accents(text.lower())
@@ -148,7 +125,7 @@ def calculate_risk_score(text):
             score += pts
             factors.append(label)
     if any(w in text_lower for w in ["tu tu", "tu hai", "muon chet"]):
-        score = min(score + 30, 100)
+        score = min(score + 50, 100)
         factors.append("Nguy cơ tự hại")
     risk_level = "critical" if score >= 70 else "high" if score >= 50 else "medium" if score >= 30 else "low"
     return risk_level, min(score, 100), factors
@@ -189,49 +166,7 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
     return label, eff, factors
 
 
-def _try_one_model(api_key, model_id, messages):
-    """Goi 1 model, tra ve (reply | None, loi | None)."""
-    url = f"{API_BASE}/chat/completions"
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {"model": model_id, "messages": messages, "max_tokens": 2048, "temperature": 0.7}
-    try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=60)
-        if resp.status_code != 200:
-            return None, f"{model_id}: HTTP {resp.status_code} {resp.text[:200]}"
-        data = resp.json()
-        choices = data.get("choices", [])
-        if not choices:
-            return None, f"{model_id}: khong co choices"
-        content = choices[0].get("message", {}).get("content", "").strip()
-        if not content:
-            return None, f"{model_id}: reply rong"
-        return content, None
-    except requests.exceptions.Timeout:
-        return None, f"{model_id}: timeout"
-    except Exception as e:
-        return None, f"{model_id}: {type(e).__name__} {str(e)[:200]}"
-
-
-def call_ai(model_id, messages):
-    """Goi AI theo chuoi du phong. Tra ve (reply, used_offline: bool)."""
-    api_key = os.getenv("OPENCODE_API_KEY", "")
-    if not api_key:
-        print("[AI] thieu OPENCODE_API_KEY -> dung che do offline")
-        return None, True
-    ordered = [model_id] + [m for m in MODEL_FALLBACK_CHAIN if m != model_id]
-    errors = []
-    for mid in ordered:
-        if mid not in MODELS:
-            continue
-        reply, err = _try_one_model(api_key, mid, messages)
-        if reply:
-            return reply, False
-        errors.append(err)
-    print("[AI] tat ca model that bai:", " | ".join(errors))
-    return None, True
-
-
-def call_gemini(messages):
+def call_gemini(history):
     """Goi Gemini (free tier) voi lich su hoi thoai. Tra ve reply hoac None."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -244,13 +179,11 @@ def call_gemini(messages):
         "Tổng đài 111 ngay. Hotline: 111."
     )
     contents = []
-    for m in messages:
+    for m in history:
         role = "user" if m["role"] == "user" else "model"
-        if m["role"] == "system":
-            continue
         contents.append({"role": role, "parts": [{"text": m["content"]}]})
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           "gemini-3.5-flash-lite:generateContent?key=" + api_key)
+           f"{GEMINI_MODEL}:generateContent?key={api_key}")
     payload = {
         "system_instruction": {"parts": [{"text": gemini_system}]},
         "contents": contents,
@@ -269,62 +202,6 @@ def call_gemini(messages):
     except Exception as e:
         print("[Gemini] exception:", e)
         return None
-
-
-def offline_reply(user_text):
-    """Tra loi tu van cuc bo khi dich vu AI ban (luon co cau tra loi)."""
-    # Chuan hoa khong dau de nhan dung ca input co dau va khong dau
-    t = strip_accents(user_text.lower())
-    hotline = "\n\n📞 Nếu cần giúp ngay, hãy gọi Tổng đài bảo vệ trẻ em 111 (miễn phí 24/7) hoặc kể cho giáo viên/người thân tin cậy."
-
-    def has(*words):
-        # Khop theo ranh gioi tu de tranh nham (vd 'chọc' chua 'học', 'khi' chua 'hi')
-        return any(re.search(r"\b" + re.escape(w) + r"\b", t) for w in words)
-
-    if has("tu tu", "tu hai", "muon chet", "khong muon song", "ket lieu"):
-        return ("Mình rất lo cho bạn lúc này. Cảm xúc này rất nặng nề, nhưng bạn không hề một mình và luôn có người sẵn sàng giúp bạn vượt qua. 💚\n\n"
-                "Ngay bây giờ, bạn hãy:\n"
-                "1. Ở cạnh người tin cậy (bố mẹ, thầy cô, bạn thân) — đừng ở một mình.\n"
-                "2. Gọi ngay Tổng đài 111 (miễn phí, 24/7) để được lắng nghe và hỗ trợ.\n"
-                "3. Nếu đang nguy hiểm, gọi cấp cứu 115." + hotline, True)
-    if has("danh", "bat nat", "de doa", "tran lot", "xo nga", "tat", "dam", "chui",
-             "treu", "choc", "treu choc", "che gieu", "che nhao", "xuc pham",
-             "si nhuc", "noi xau", "dat dieu", "xa lanh", "khong choi", "ghet",
-             "tay chay", "co lap", "be phai", "ky thi", "hat hui"):
-        return ("Mình hiểu, bị đối xử như vậy khiến bạn sợ hãi và tổn thương — và đó KHÔNG phải lỗi của bạn. Bạn rất dũng cảm khi kể ra điều này. 💚\n\n"
-                "Bạn có thể làm theo các bước sau:\n"
-                "1. Giữ bình tĩnh, không đánh lại — tránh nơi vắng người, đến chỗ đông người.\n"
-                "2. Lưu bằng chứng nếu an toàn (tin nhắn, ảnh).\n"
-                "3. Báo ngay cho giáo viên chủ nhiệm hoặc bố mẹ — bạn cũng có thể gửi Báo cáo ẩn danh trong app này.\n"
-                "4. Đừng giữ bí mật một mình." + hotline, True)
-    if has("buon", "khoc", "co don", "mot minh", "tui than", "tuyet vong", "chan"):
-        return ("Mình nghe thấy nỗi buồn của bạn. Cảm xúc này là bình thường và bạn xứng đáng được lắng nghe. 🤗\n\n"
-                "Thử một vài điều nhỏ nhé:\n"
-                "1. Viết hết cảm xúc ra Nhật ký trong app — AI sẽ cùng bạn theo dõi.\n"
-                "2. Hít thở sâu 4-7-8 vài lần để dịu lại.\n"
-                "3. Kể cho một người bạn tin: đôi khi chỉ cần được nghe là đã nhẹ hơn nhiều.\n"
-                "4. Làm điều bạn thích 15 phút (nghe nhạc, đi dạo)." + hotline, True)
-    if has("ap luc", "diem", "thi", "hoc", "so", "lo lang", "stress", "cang thang"):
-        return ("Áp lực học tập khiến ai cũng mệt mỏi, bạn không đơn độc đâu. 💪\n\n"
-                "Gợi ý để nhẹ bớt:\n"
-                "1. Chia nhỏ việc học thành từng phần 25 phút, nghỉ 5 phút.\n"
-                "2. Nói với bố mẹ cảm xúc thật của bạn — bố mẹ sẽ hiểu hơn bạn nghĩ.\n"
-                "3. Ngủ đủ giấc trước ngày thi, đừng thức khuya nhồi nhét.\n"
-                "4. Kể cho thầy cô nếu áp lực quá sức." + hotline, True)
-    if has("tren mang", "mang xa hoi", "facebook", "tiktok", "zalo", "anh che", "binh luan", "tin nhan de doa", "online"):
-        return ("Bị quấy rối trên mạng rất mệt mỏi, nhưng bạn hoàn toàn có thể xử lý. 📱\n\n"
-                "1. Chụp màn hình lưu bằng chứng, không trả lời khiêu khích lại.\n"
-                "2. Chặn và báo cáo tài khoản đó.\n"
-                "3. Báo cho giáo viên và bố mẹ — trường có trách nhiệm bảo vệ bạn cả trên mạng.\n"
-                "4. Tạm rời khỏi nhóm/chat độc hại một thời gian." + hotline.replace("📞", "📞"), True)
-    if has("chao", "hello", "hi", "xin chao"):
-        return ("Chào bạn! Mình là EduSafe AI — người bạn luôn sẵn sàng lắng nghe. 💚\n\n"
-                "Hôm nay của bạn thế nào? Bạn có thể kể cho mình nghe về chuyện ở trường, ở lớp, hay bất cứ điều gì làm bạn lo lắng nhé. Mọi chia sẻ đều được giữ kín.", True)
-    if has("cam on", "thank"):
-        return ("Không có gì đâu bạn! Mình luôn ở đây mỗi khi bạn cần. Hãy chăm sóc bản thân thật tốt nhé! 💚" + hotline, True)
-    return ("Cảm ơn bạn đã tin tưởng chia sẻ với mình. Mình đã nghe rõ điều bạn nói. 💚\n\n"
-            "Bạn có thể kể thêm một chút được không — chuyện này xảy ra ở đâu, khi nào, và cảm xúc của bạn lúc đó ra sao? Càng rõ, mình càng giúp bạn tốt hơn.\n\n"
-            "Trong lúc đó, nhớ rằng: giữ bình tĩnh, tránh nơi nguy hiểm, và đừng ngại nhờ người lớn tin cậy giúp đỡ.", True)
 
 
 # ==================== AUTH API ====================
@@ -672,9 +549,6 @@ def api_admin_unlink_parent(student_id):
 def api_chat():
     data = request.json
     user_message = data.get("message", "").strip()
-    model_id = data.get("model", DEFAULT_MODEL)
-    if model_id not in MODELS:
-        model_id = DEFAULT_MODEL
     session_id = data.get("session_id", "")
     user_id = int(g.current_user["sub"])
 
@@ -683,29 +557,20 @@ def api_chat():
 
     if not session_id:
         session_id = str(uuid.uuid4())
-        db.create_session(session_id, user_id, model_id)
+        db.create_session(session_id, user_id, GEMINI_MODEL)
 
     db.save_message(session_id, "user", user_message)
     history = db.get_session_messages(session_id)
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + [{"role": m["role"], "content": m["content"]} for m in history]
-
-    # Che do AI: "gemini" (mien phi qua Google, tu nhien hon) mac dinh neu co key.
-    # "local" = AI noi bo ai_brain; "online" = API OpenCode tra phi.
     ai_mode = os.getenv("AI_MODE", "gemini").strip().lower()
-    if ai_mode == "online":
-        ai_response, used_offline = call_ai(model_id, messages)
-        if ai_response is None:
-            ai_response = ai_brain.reply(user_message, session_id)
-            used_offline = True
-    elif ai_mode == "gemini":
-        ai_response = call_gemini(messages)
+    if ai_mode == "local":
+        ai_response = ai_brain.reply(user_message, session_id)
+        used_offline = True
+    else:
+        ai_response = call_gemini(history)
         used_offline = False if ai_response else True
         if not ai_response:
             ai_response = ai_brain.reply(user_message, session_id)
             used_offline = True
-    else:
-        ai_response = ai_brain.reply(user_message, session_id)
-        used_offline = True
     ai_level = None
     m = re.search(r"\[RISK_LEVEL:(critical|high|medium|low)\]", ai_response or "")
     if m:
@@ -726,6 +591,8 @@ def api_chat():
         eff_score = min(100, eff_score +15)
     elif sens == "standard":
         eff_score = max(0, eff_score -15)
+    state_label = ("Nguy hiểm" if eff_score >= 70 else "Bất ổn" if eff_score >= 50
+                   else "Cần theo dõi" if eff_score >= 30 else "Ổn định")
     eff_level = "critical" if eff_score >= 70 else "high" if eff_score >= 50 else "medium" if eff_score >= 30 else "low"
     risk_data = None
     if eff_score >= 30:
@@ -782,7 +649,7 @@ def api_gemini():
         return jsonify({"error": "Chưa cấu hình GEMINI_API_KEY trong file .env"}), 500
 
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           "gemini-3.5-flash-lite:generateContent?key=" + api_key)
+           f"{GEMINI_MODEL}:generateContent?key={api_key}")
     payload = {"contents": [{"parts": [{"text": question}]}]}
     try:
         resp = requests.post(url, json=payload, timeout=60)
@@ -812,8 +679,10 @@ def api_log_mood():
 
     period = (data.get("period") or "sáng").strip().lower()
     # Gioi han 1 lan dang moi buoi (sang/trua/chieu) trong ngay
-    today = now_hanoi().date().isoformat()
-    for m in db.get_mood_logs(user_id=user_id):
+    now = now_hanoi()
+    today = now.date().isoformat()
+    recent_logs = db.get_mood_logs(user_id=user_id)
+    for m in recent_logs:
         if str(m.get("created_at", ""))[:10] == today and str(m.get("period", "")).strip().lower() == period:
             return jsonify({"error": f"Bạn đã đăng nhật ký buổi {period} hôm rồi! Mỗi buổi chỉ đăng 1 lần. 🌟"}), 429
 
@@ -830,6 +699,30 @@ def api_log_mood():
     risk_level = "critical" if safety_score <= 30 else "high" if safety_score <= 50 else "medium" if safety_score <= 70 else "low"
     risk_score = 100 - safety_score
 
+    current_log = {
+        "mood": mood,
+        "created_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    recent_logs = [current_log] + recent_logs[:9]
+    latest_mood_by_day = {}
+    for log in recent_logs:
+        try:
+            log_day = datetime.fromisoformat(str(log.get("created_at", ""))[:19]).date()
+        except ValueError:
+            continue
+        if log_day not in latest_mood_by_day:
+            latest_mood_by_day[log_day] = log.get("mood")
+    sorted_days = sorted(latest_mood_by_day, reverse=True)
+    two_consecutive_sad_days = (
+        len(sorted_days) >= 2
+        and sorted_days[0] - sorted_days[1] == timedelta(days=1)
+        and latest_mood_by_day[sorted_days[0]] in ("buon", "loangiang")
+        and latest_mood_by_day[sorted_days[1]] in ("buon", "loangiang")
+    )
+    if two_consecutive_sad_days:
+        safety_score = 0
+        risk_level = "critical"
+
     advice = ""
     if safety_score >= 70:
         advice = "Tâm trạng của bạn đang ổn định. Tiếp tục giữ gìn sức khỏe tinh thần nhé! 💚"
@@ -840,14 +733,10 @@ def api_log_mood():
 
     db.save_mood_log(user_id, mood, emoji, label, note, safety_score, risk_level, period=period)
 
-    # Kiem tra to hop trong 4 nhat ky gan nhat: it nhat 2 (buon|lo) tinh ca lap
-    recent4 = db.get_mood_logs(user_id=user_id, limit=4)
-    count_neg = sum(1 for r in recent4 if r["mood"] in ("buon", "loangiang"))
-    if len(recent4) >= 4 and count_neg >= 2:
-        safety_score = 0
+    if two_consecutive_sad_days:
         user = db.get_user_by_id(user_id)
         db.create_alert(user_id, "CẢNH BÁO KHẨN CẤP",
-                        f"Học sinh {user['full_name']} có tổ hợp Buồn bã/Lo lắng (>=2 cái) trong 4 nhật ký gần nhất. Điểm an toàn = 0.",
+                        f"Học sinh {user['full_name']} có tâm trạng Buồn bã/Lo lắng trong 2 ngày liên tiếp. Điểm an toàn = 0.",
                         "critical", "teacher")
 
     # Chi can 1 ngay tuc gian: diem ve 0 + canh bao giao vien

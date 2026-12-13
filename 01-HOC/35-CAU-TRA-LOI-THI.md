@@ -1,0 +1,173 @@
+# 📋 35 CÂU TRẢ LỜI THI — BẢN TÓM TẮT (bản 09/12, đối chiếu code)
+> Mỗi câu 1-2 dòng · bám code 08/12 · **SỐ THẬT, KHÔNG BỊA**
+> ⚠️ 5 câu từng trả lời sai = học lại ở cuối file (PHỤ)
+
+---
+
+## PHẦN A — FILE2 CHUYÊN SÂU (15)
+
+```
+A1. GenZ/sai chính tả? → CÓ bỏ sót. 3 tầng: từ khóa (minh bạch,
+ offline) + Gemini soi [RISK_LEVEL] + nk/báo cáo. Không dùng LLM
+ chấm: mất mạng chết, khó ra điểm 0-100. Hướng: LLM đầu ra cấu trúc
+
+A2. RISK_LEVEL vs từ khóa? → KHÔNG mâu thuẫn — lấy mức CAO HƠN;
+ thẻ bị lột khỏi câu trả lời; mất mạng = còn từ khóa (nền 24/7)
+
+A3. Offline cứng nhắc? → Thừa nhận cứng; nhưng ĐIỂM + CẢNH BÁO
+ vẫn chạy cục bộ + nhắc 111 → offline giảm trải nghiệm,
+ không giảm an toàn
+
+A4. Tức giận 1 lần→0 + đỏ: nhiễu? → Thừa nhận; nhưng ghi 1/buổi,
+ GV lọc, "tiêu cực nặng hơn tích cực" (loss aversion: đau khi thua
+ ~2× vui) → weights: Tức giận−100 · Lo−75 · Buồn−50 · Vui+50 ·
+ Bình thường+30 = tham số hiệu chỉnh.
+ ⚠️ KHÔNG có "4 ngày tức giận"! Thật: ghi Tức giận 1 lần → 0 ·
+ ≥2 Buồn/Lo trong 4 buổi → 0 · ≥3 nk<70 → E≥65 · ≥5 → E≥80
+
+A5. 1h sáng GV nhận? → Web (GV tự làm mới 10s + đèn đỏ);
+ CHƯA có SMS (tính tiền); 1h = HS gọi 111 ngay + critical lưu sáng
+ thấy. Wed CHỈ HIỂN THỊ số 111, không nút gọi
+
+A6. Ẩn danh mà GV mở khóa? → Chưa tuyệt đối (hạn chế 3) + 3 lớp:
+ nhập mật khẩu = chủ đích · mở để HỖ TRỢ · GV liên quan → 111 +
+ ban giám hiệu. Hướng: mức 0 ẩn danh / chuyển GV khác
+
+A7. Consent? → CHƯA có popup từng lần (thừa nhận). Ranh giới =
+ phân quyền: HS = riêng · GV = điểm+cảnh báo+nk 60 ký tự (Hồ sơ)
+ · PH = chỉ điểm; phiếu CNS-AI (Phụ lục VI). Hướng: popup lần đầu
+
+A8. SQLite 2k locked? → CÓ (1 file, 1 khóa ghi). ĐÃ CHUYỂN wed
+ → PostgreSQL (bằng chứng admin: database_backend). 2 tầng:
+ local SQLite 0đ / wed PG không mất data mỗi deploy + chốt chặn
+ DATABASE_URL. Backup: bản cục bộ 4h+OneDrive, bản wed giao
+ Neon (backup.py:47 tự bỏ qua khi Postgres)
+
+A9. Dò student_code? → KHÔNG được 4 tầng: API không nhận mã
+ (lọc parent_id từ token) · không có ô dò · liên kết chỉ ADMIN
+ (/api/admin/parent-links, 1hs 1ph) · PH thấy mỗi con số.
+ Register đã tắt — "tài khoản do nhà trường cấp"
+
+A10. Stress thắng suicide? → ĐÃ SỬA: suicide/abuse ×3, suicide
+ khớp 1 từ = 99đ → LUÔN thắng + tầng điểm cũng critical
+
+A11. "chay"/"danh" nhầm? → Có thể nhầm CHỦ ĐỀ (2 tầng tách:
+ nhầm topic ≠ báo oan — chấm điểm regex riêng), khớp ranh giới
+ từ; giữ từ ngắn vì sợ miss; hướng: bỏ từ đơn
+
+A12. ai_brain = expert system? → ĐÚNG = hệ chuyên gia (rule-based);
+ tên = bộ não dự phòng; Gemini = hội thoại khi có mạng, ai_brain
+ = lúc lỗi/local 100%
+
+A13. RAM restart? → Mất = mất "nhớ 1 câu", KHÔNG ảnh hưởng an toàn
+ (điểm+cảnh báo lưu DB); 1 process 1 key; production = DB/Redis
+
+A14. ≤6 từ? → ĐÃ nới ≤10 từ + phải khớp cụm _FOLLOWUP;
+ fallback xoay vòng 3 câu không lặp
+
+A15. Chat gợi ý quiz/mô phỏng? → CHƯA — hướng phát triển
+ (chat PCCC → gợi ý trắc nghiệm PCCC)
+```
+
+---
+
+## PHẦN B — FILE3 DỰ ĐOÁN (10)
+
+```
+B1. Đề tài? → 179 người · 88,3% từng thấy BLHĐ · 85,5% ngại báo
+ (xấu hổ/tẩy chay/trả đũa/không ai tin) → tâm sự an toàn + GV biết sớm
+
+B2. Xử lý tin? → bỏ dấu → từ khóa = R · E = max(R, 100−TB5nk,
+ mặc định 85) · ≥3nk<70 → E≥65, ≥5 → E≥80 · AI cao hơn thì lấy ·
+ ĐỘ NHẠY: Tiêu chuẩn−15 / Nhạy cao=0 (đ) / Nghiêm ngặt+15 ·
+ ≥30 lưu ≥50 báo ≥70 khẩn
+
+B3. Sao không AI chấm? → từ khóa minh bạch+giải thích+offline;
+ AI khó thành điểm + mạng/hạn mức → Bảng 3 chọn phương án D
+
+B4. Gemini lỗi? → ai_brain 22 chủ đề + 111; ĐIỂM+CẢNH BÁO vẫn chạy
+
+B5. Ẩn danh thật? → Chỉ trên danh sách; GV nhập mk thấy liên hệ;
+ chưa tuyệt đối (3.3)
+
+B6. Bảo vệ? → JWT 24h · bcrypt · phân quyền 4 vai trò · khóa API
+ server · sao lưu · wed=PostgreSQL/local=SQLite · chưa tuyệt đối
+
+B7. Đúng bao nhiêu? → 20 câu đơn: 11/11 KHÔNG oan, 3/9 BẮT (trước
+ sửa regex) · nk tiêu cực: 9/9 bắt nhưng 11/11 cũng báo · vui: 0/9 ·
+ điểm nk 100/100/50/25/0 → hỗ trợ, GV quyết định
+
+B8. 179 đáng tin? → tự nguyện: 152HS(84,9%)+17GV+10PH, l8=74/l9=47;
+ hạn chế: câu 10/11 > "Đã thử"(142=80,2%), tự đánh giá → bước đầu
+
+B9. Em làm gì? → khảo sát-thiết kế-thử-báo cáo · NĐ80/2017, Luật GD,
+ docs · dùng AI hỗ trợ = nói thật + hiểu từng phần
+
+B10. Làm thêm? → xin phép · bảo mật · mở rộng từ khóa · lưu điểm
+ quiz/sim lên server · chuyên gia tâm lý · DB đã Postgres · SMS/Zalo
+
+🔴 BẪY B:
+ ① biểu đồ ĐÃ số thật (F5) — báo cáo 3.3(6) đã cập nhật
+ ② KHÔNG nói "mã hóa 100%/ẩn danh 100%" (UI không có chữ đó)
+ ③ quiz API có sẵn NHƯNG trang chưa gọi → "chưa lưu, là việc tiếp";
+ sim = trình duyệt
+```
+
+---
+
+## PHẦN C — FILE4 VÒNG NGOÀI (10)
+
+```
+C1. Vì sao mở app trường? → 24/7+ẩn danh+không phán xét · nối
+ người THẬT (GV) · như hộp cứu thương · 80,2% đã dùng thử
+
+C2. Bấm "Vui" cho xong? → Thừa nhận (hạn chế 2) · nk KHÔNG thay
+ điểm chat (E=max) · tổ hợp ≥2/4 vẫn 0 · thiên lệch ghi (hạn chế 7)
+
+C3. Retention? → streak + chỉ số an toàn + 3 buổi 1-2 phút · THỪA NHẬN
+ chưa có số retention (không bịa) → thử nghiệm thực tế
+
+C4. 40-50 cảnh báo GV quá tải? → KHÔNG 40-50 đỏ: chỉ ≥50 báo, <30 lưu;
+ 14đg → 12medium+2critical; phân loại = TIẾT KIỆM cho GV;
+ tech hỗ trợ, không thay chuyên môn
+
+C5. Báo ngược GV/PH? → Rủi ro thật; giảm: không phụ thuộc 1 người
+ (AI+111+cẩm nang) + ẩn danh + mk; hướng: kênh riêng BCH;
+ hệ thống đưa tín hiệu, người quyết định
+
+C6. AI khuyên sai ai chịu? → AI KHÔNG tư vấn trực tiếp (chỉ lắng
+ nghe+chuyển hướng 111); nhóm=sản phẩm · trường=quy trình ·
+ Google=mô hình; hỗ trợ, không thay chuyên gia 💎
+
+C7. Sao không ChatGPT/111? → 3: nối NHÀ TRƯỜNG (cảnh báo GV vài giây)
+ · từ khóa offline giải thích được · quy trình nk-điểm-cảnh báo;
+ 111 = bổ sung khi ≥70 💎
+
+C8. 100 trường? → chi phí (free chỉ đủ demo) · nhân sự · đào tạo GV
+ (+xin phép, bảo mật); thí điểm 1-2 trường 💎
+
+C9. Test bao nhiêu? → 179 khảo sát · 20 câu: 11/11 không oan+3/9
+ (trước sửa regex, đã chạy lại) · chê: báo oan câu vui+trả lời
+ chưa tự nhiên → đã sửa · không nói to hơn thực tế 💎
+
+C10. Khó khăn lớn nhất? → KỸ THUẬT: tiếng Việt có dấu + nhúng AI
+ (IndentationError) → docs+hỏi thầy+chia việc+test · thứ 2: thu 179
+ phiếu · mới: chuyển PostgreSQL 💎
+```
+
+---
+
+## ⚠️ PHỤ — 5 CÂU TỪNG TRẢ LỜI SAI (học lại cho thuộc!)
+
+```
+1. "Gemini không cảnh báo" → SAI (A2: AI có tag [RISK_LEVEL] soi)
+2. "4 ngày tức giận" → KHÔNG CÓ (A4: thật = 1 lần→0,
+ ≥2 buồn/lo trong 4 buổi→0, ≥3nk<70→E≥65, ≥5→E≥80)
+3. "GV không xem nhật ký" → SAI (A7: GV thấy nk 60 ký tự ở Hồ sơ)
+4. "Wed gọi 111 trực tiếp" → chỉ HIỂN THỊ số (A5)
+5. "17/20" → số THẬT = 11/11 không oan + 3/9 bắt (B7)
+```
+
+---
+
+*File này = bản tóm tắt đối chiếu code 08/12 · dùng kèm GIAO-AN-HOC-CODE.md*
