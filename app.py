@@ -153,14 +153,28 @@ def calculate_risk_score(text):
     return risk_level, min(score, 100), factors
 
 
+MOOD_SAFETY_ADJUSTMENTS = {"vui": 50, "binhthuong": 30, "tucgian": -100, "loangiang": -35, "buon": -35}
+
+
+def calculate_mood_entry_safety_score(mood, note_risk_score):
+    adjustment = MOOD_SAFETY_ADJUSTMENTS.get(mood, 0)
+    return max(0, min(100 + adjustment - note_risk_score, 100))
+
+
+def calculate_mood_log_safety_score(log):
+    _, note_risk_score, _ = calculate_risk_score(log.get("note") or "")
+    return calculate_mood_entry_safety_score(log.get("mood"), note_risk_score)
+
+
 def assess_student_state(user_id, text, text_risk_score, text_factors):
     """Danh gia trang thai tam ly cua hoc sinh: noi dung vua gui + nhat ky gan day.
 
     Tra ve (state_label, effective_score, effective_factors)."""
     logs = db.get_mood_logs(user_id=user_id, limit=5)
     if logs:
-        avg_safety = sum(l.get("safety_score", 85) if l.get("safety_score") is not None else 85 for l in logs) / len(logs)
-        neg = sum(1 for l in logs if (l.get("safety_score") is not None and l["safety_score"] < 70))
+        mood_scores = [calculate_mood_log_safety_score(log) for log in logs]
+        avg_safety = sum(mood_scores) / len(mood_scores)
+        neg = sum(1 for score in mood_scores if score < 70)
         recent_moods = [l.get("mood_label", l.get("mood", "")) for l in logs]
     else:
         avg_safety = 85
@@ -189,7 +203,6 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
 
 
 def calculate_student_safety_score(logs):
-    mood_scores = {"vui": 100, "binhthuong": 100, "buon": 50, "loangiang": 25, "tucgian": 0}
     daily_scores = {}
     negative_counts = {}
     angry_days = set()
@@ -199,10 +212,8 @@ def calculate_student_safety_score(logs):
         except ValueError:
             continue
         mood = log.get("mood")
-        score = log.get("safety_score")
-        if score is None:
-            score = mood_scores.get(mood, 100)
-        daily_scores.setdefault(log_day, []).append(max(0, min(100, int(score))))
+        score = calculate_mood_log_safety_score(log)
+        daily_scores.setdefault(log_day, []).append(score)
         if mood in ("buon", "loangiang"):
             negative_counts[log_day] = negative_counts.get(log_day, 0) + 1
         if mood == "tucgian":
@@ -215,15 +226,16 @@ def calculate_student_safety_score(logs):
     if latest_day in angry_days:
         return 0
     previous_day = latest_day - timedelta(days=1)
-    if (
-        negative_counts.get(latest_day, 0) >= 3
-        or (
-            negative_counts.get(latest_day, 0) >= 2
-            and negative_counts.get(previous_day, 0) >= 2
-        )
+    latest_day_score = min(daily_scores[latest_day])
+    latest_day_negatives = negative_counts.get(latest_day, 0)
+    if latest_day_negatives >= 3 or (
+        latest_day_negatives >= 2
+        and negative_counts.get(previous_day, 0) >= 2
     ):
-        return 40
-    return min(daily_scores[latest_day])
+        return min(40, latest_day_score)
+    if latest_day_negatives >= 2:
+        return min(50, latest_day_score)
+    return latest_day_score
 
 
 def call_gemini(history):
@@ -753,15 +765,15 @@ def api_log_mood():
     note_risk_score = risk_score
 
     # Tinh diem an toan truc tiep theo tam trang (theo yeu cau nguoi dung)
-    mood_adjust = {"vui": 50, "binhthuong": 30, "tucgian": -100, "loangiang": -75, "buon": -50}
-    adj = mood_adjust.get(mood, 0)
-    safety_score = max(0, min(100 + adj - risk_score, 100))
+    adj = MOOD_SAFETY_ADJUSTMENTS.get(mood, 0)
+    safety_score = calculate_mood_entry_safety_score(mood, risk_score)
     factors = factors + [f"Tâm trạng: {label} ({'+' if adj>=0 else ''}{adj})"]
     risk_level = "critical" if safety_score <= 30 else "high" if safety_score <= 50 else "medium" if safety_score <= 70 else "low"
     risk_score = 100 - safety_score
 
     current_log = {
         "mood": mood,
+        "note": note,
         "created_at": now.strftime("%Y-%m-%d %H:%M:%S"),
         "safety_score": safety_score,
     }
@@ -782,7 +794,7 @@ def api_log_mood():
         and today_negative_count == 2
         and negative_logs_by_day.get(previous_day, 0) >= 2
     )
-    one_day_high_pattern = mood in negative_moods and today_negative_count == 3
+    one_day_high_pattern = mood in negative_moods and today_negative_count >= 3
     one_day_monitoring_pattern = (
         mood in negative_moods
         and today_negative_count == 2
