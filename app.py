@@ -7,8 +7,9 @@ import csv
 import io
 import secrets
 import requests
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, date, timezone, timedelta
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, send_file
+from flask.json.provider import DefaultJSONProvider
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -34,6 +35,25 @@ def now_hanoi():
     """Lay thoi gian hien tai theo gio Ha Noi"""
     return datetime.now(HANOI_TZ)
 
+
+def as_hanoi_datetime(value):
+    dt = value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=HANOI_TZ)
+    return dt.astimezone(HANOI_TZ)
+
+
+class HanoiJSONProvider(DefaultJSONProvider):
+    @staticmethod
+    def default(value):
+        if isinstance(value, datetime):
+            dt = value.replace(tzinfo=HANOI_TZ) if value.tzinfo is None else value.astimezone(HANOI_TZ)
+            return dt.isoformat(timespec="seconds")
+        if isinstance(value, date):
+            return value.isoformat()
+        return DefaultJSONProvider.default(value)
+
+
 db.init_db()
 
 try:
@@ -52,6 +72,8 @@ else:
         print("backup init error:", e)
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
+app.json_provider_class = HanoiJSONProvider
+app.json = HanoiJSONProvider(app)
 app.secret_key = os.getenv("SECRET_KEY", "edusafe-secret")
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
@@ -164,6 +186,44 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
     else:
         label = "Ổn định"
     return label, eff, factors
+
+
+def calculate_student_safety_score(logs):
+    mood_scores = {"vui": 100, "binhthuong": 100, "buon": 50, "loangiang": 25, "tucgian": 0}
+    daily_scores = {}
+    negative_counts = {}
+    angry_days = set()
+    for log in logs:
+        try:
+            log_day = datetime.fromisoformat(str(log.get("created_at", ""))[:19]).date()
+        except ValueError:
+            continue
+        mood = log.get("mood")
+        score = log.get("safety_score")
+        if score is None:
+            score = mood_scores.get(mood, 100)
+        daily_scores.setdefault(log_day, []).append(max(0, min(100, int(score))))
+        if mood in ("buon", "loangiang"):
+            negative_counts[log_day] = negative_counts.get(log_day, 0) + 1
+        if mood == "tucgian":
+            angry_days.add(log_day)
+
+    if not daily_scores:
+        return None
+
+    latest_day = max(daily_scores)
+    if latest_day in angry_days:
+        return 0
+    previous_day = latest_day - timedelta(days=1)
+    if (
+        negative_counts.get(latest_day, 0) >= 3
+        or (
+            negative_counts.get(latest_day, 0) >= 2
+            and negative_counts.get(previous_day, 0) >= 2
+        )
+    ):
+        return 40
+    return min(daily_scores[latest_day])
 
 
 def call_gemini(history):
@@ -599,9 +659,9 @@ def api_chat():
         recommendation = "CẦN HÀNH ĐỘNG NGAY" if eff_level == "critical" else "Gặp cố vấn tâm lý" if eff_level == "high" else "Theo dõi thêm"
         db.save_risk_assessment(session_id, user_id, eff_level, eff_score, eff_factors, recommendation)
         risk_data = {"level": eff_level, "score": eff_score, "factors": eff_factors, "recommendation": recommendation}
-        if eff_score >= 50:
+        if eff_score >= 30:
             user = db.get_user_by_id(user_id)
-            db.create_alert(user_id, "Cảnh báo tâm lý", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
+            db.create_alert(user_id, "CHAT - Cảnh báo từ trò chuyện", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
 
     return jsonify({"response": ai_response, "session_id": session_id, "risk": risk_data, "offline": used_offline})
 
@@ -690,6 +750,7 @@ def api_log_mood():
     emoji, label = mood_map.get(mood, ("😐", "Bình thường"))
 
     risk_level, risk_score, factors = calculate_risk_score(note)
+    note_risk_score = risk_score
 
     # Tinh diem an toan truc tiep theo tam trang (theo yeu cau nguoi dung)
     mood_adjust = {"vui": 50, "binhthuong": 30, "tucgian": -100, "loangiang": -75, "buon": -50}
@@ -702,27 +763,34 @@ def api_log_mood():
     current_log = {
         "mood": mood,
         "created_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "safety_score": safety_score,
     }
     recent_logs = [current_log] + recent_logs[:9]
-    latest_mood_by_day = {}
+    negative_moods = ("buon", "loangiang")
+    negative_logs_by_day = {}
     for log in recent_logs:
         try:
             log_day = datetime.fromisoformat(str(log.get("created_at", ""))[:19]).date()
         except ValueError:
             continue
-        if log_day not in latest_mood_by_day:
-            latest_mood_by_day[log_day] = log.get("mood")
-    sorted_days = sorted(latest_mood_by_day, reverse=True)
-    two_consecutive_sad_days = (
-        len(sorted_days) >= 2
-        and sorted_days[0] - sorted_days[1] == timedelta(days=1)
-        and latest_mood_by_day[sorted_days[0]] in ("buon", "loangiang")
-        and latest_mood_by_day[sorted_days[1]] in ("buon", "loangiang")
+        if log.get("mood") in negative_moods:
+            negative_logs_by_day[log_day] = negative_logs_by_day.get(log_day, 0) + 1
+    previous_day = now.date() - timedelta(days=1)
+    today_negative_count = negative_logs_by_day.get(now.date(), 0)
+    two_day_high_pattern = (
+        mood in negative_moods
+        and today_negative_count == 2
+        and negative_logs_by_day.get(previous_day, 0) >= 2
     )
-    if two_consecutive_sad_days:
-        safety_score = 0
-        risk_level = "critical"
-
+    one_day_high_pattern = mood in negative_moods and today_negative_count == 3
+    one_day_monitoring_pattern = (
+        mood in negative_moods
+        and today_negative_count == 2
+        and negative_logs_by_day.get(previous_day, 0) < 2
+    )
+    safety_score = calculate_student_safety_score(recent_logs)
+    risk_score = 100 - safety_score
+    risk_level = "critical" if safety_score <= 30 else "high" if safety_score <= 50 else "medium" if safety_score <= 70 else "low"
     advice = ""
     if safety_score >= 70:
         advice = "Tâm trạng của bạn đang ổn định. Tiếp tục giữ gìn sức khỏe tinh thần nhé! 💚"
@@ -733,24 +801,57 @@ def api_log_mood():
 
     db.save_mood_log(user_id, mood, emoji, label, note, safety_score, risk_level, period=period)
 
-    if two_consecutive_sad_days:
-        user = db.get_user_by_id(user_id)
-        db.create_alert(user_id, "CẢNH BÁO KHẨN CẤP",
-                        f"Học sinh {user['full_name']} có tâm trạng Buồn bã/Lo lắng trong 2 ngày liên tiếp. Điểm an toàn = 0.",
-                        "critical", "teacher")
-
     # Chi can 1 ngay tuc gian: diem ve 0 + canh bao giao vien
     if mood == "tucgian":
-        safety_score = 0
         user = db.get_user_by_id(user_id)
-        db.create_alert(user_id, "CẢNH BÁO KHẨN CẤP",
+        db.create_alert(user_id, "KHẨN CẤP - Tâm trạng Tức giận",
                         f"Học sinh {user['full_name']} có tâm trạng Tức giận. Điểm an toàn = 0.",
                         "critical", "teacher")
 
-    if risk_score >= 50:
+    elif note_risk_score >= 50:
         user = db.get_user_by_id(user_id)
-        state_label, eff_score, eff_factors = assess_student_state(user_id, note, risk_score, factors)
-        db.create_alert(user_id, "Cảnh báo tâm lý", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
+        state_label, eff_score, eff_factors = assess_student_state(user_id, note, note_risk_score, factors)
+        db.create_alert(
+            user_id,
+            "NHẬT KÝ - Nội dung nguy cơ cao",
+            f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. "
+            f"Điểm an toàn: {safety_score}/100. Yếu tố: {', '.join(eff_factors)}",
+            "critical" if max(eff_score, note_risk_score) >= 70 else "warning",
+            "teacher",
+        )
+    elif mood in negative_moods:
+        user = db.get_user_by_id(user_id)
+        if two_day_high_pattern or one_day_high_pattern:
+            alert_title = (
+                "BẤT ỔN - Buồn/Lo lặp lại hai ngày"
+                if two_day_high_pattern
+                else "BẤT ỔN - Buồn/Lo ba lần trong ngày"
+            )
+            description = (
+                "có ít nhất 2 nhật ký Buồn/Lo lắng mỗi ngày trong 2 ngày liên tiếp"
+                if two_day_high_pattern
+                else "có 3 nhật ký Buồn/Lo lắng trong cùng ngày"
+            )
+            state_label = "Bất ổn"
+            severity = "warning"
+        elif one_day_monitoring_pattern:
+            alert_title = "THEO DÕI - Buồn/Lo hai lần trong ngày"
+            description = "có 2 nhật ký Buồn/Lo lắng trong ngày"
+            state_label = "Cần theo dõi"
+            severity = "warning"
+        else:
+            alert_title = "NHẬT KÝ - Buồn/Lo"
+            description = "đã ghi nhật ký với tâm trạng Buồn/Lo lắng"
+            state_label = "Cần theo dõi"
+            severity = "warning"
+        db.create_alert(
+            user_id,
+            alert_title,
+            f"Học sinh {user['full_name']} {description}. "
+            f"Tình trạng tâm lý: {state_label}. Điểm an toàn: {safety_score}/100. Đề nghị giáo viên hỏi thăm.",
+            severity,
+            "teacher",
+        )
 
     return jsonify({"success": True, "safety_score": safety_score, "advice": advice, "mood_label": label, "mood_emoji": emoji, "streak": db.get_mood_streak(user_id)})
 
@@ -1042,13 +1143,13 @@ def api_teacher_dashboard():
     now = now_hanoi()
     for m in moods:
         try:
-            dt = datetime.fromisoformat(m["created_at"])
-            delta = (now - dt).days
-            if delta < 7:
+            dt = as_hanoi_datetime(m["created_at"])
+            delta = (now.date() - dt.date()).days
+            if 0 <= delta < 7:
                 total_week += 1
                 weekly_moods[6 - delta] += 1  # chi so 0 = cach day 6 ngay, 6 = hom nay
-        except:
-            pass
+        except (KeyError, TypeError, ValueError) as error:
+            print(f"[Dashboard] invalid mood timestamp: {error}")
 
     report_types = {"physical": 0, "verbal": 0, "cyber": 0, "social": 0}
     for r in reports:
@@ -1076,26 +1177,8 @@ def api_get_students():
         if t and t.get("class_name"):
             students = [s for s in students if s.get("class_name") == t["class_name"]]
     for s in students:
-        logs = db.get_mood_logs(user_id=s["id"], limit=5)
-        if logs:
-            first4 = [l.get('mood') for l in logs[:4]]
-            neg4 = sum(1 for m in first4 if m in ('buon', 'loangiang'))
-            if len(logs) >= 4 and neg4 >= 2:
-                s["safety_score"] = 0
-            elif len(logs) >= 2 and all(l.get("mood") == "vui" for l in logs[:2]):
-                s["safety_score"] = 100
-            elif any(l.get("mood") == "tucgian" for l in logs):
-                s["safety_score"] = 0
-            else:
-                total = 100
-                for l in reversed(logs):
-                    adj = {"vui": 50, "binhthuong": 30, "buon": -50, "loangiang": -75}.get(l.get("mood"), 0)
-                    total = max(0, min(100, total + adj))
-                s["safety_score"] = total
-        else:
-            s["safety_score"] = None
-        risk = db.get_latest_risk_assessment(s["id"])
-        s["risk_score"] = risk["risk_score"] if risk else None
+        logs = db.get_mood_logs(user_id=s["id"], limit=10)
+        s["safety_score"] = calculate_student_safety_score(logs)
     return jsonify(students)
 
 
@@ -1133,12 +1216,14 @@ def api_parent_children():
     user_id = int(g.current_user["sub"])
     conn = db.get_db()
     c = conn.cursor()
-    c.execute("""SELECT u.id, u.full_name, u.class_name, u.student_code,
-                 (SELECT safety_score FROM mood_logs WHERE user_id=u.id ORDER BY created_at DESC LIMIT 1) as safety_score
+    c.execute("""SELECT u.id, u.full_name, u.class_name, u.student_code
                  FROM users u WHERE u.parent_id=? AND u.role='student'""", (user_id,))
-    rows = c.fetchall()
+    children = [dict(row) for row in c.fetchall()]
     conn.close()
-    return jsonify({"children": [dict(r) for r in rows]})
+    for child in children:
+        logs = db.get_mood_logs(user_id=child["id"], limit=10)
+        child["safety_score"] = calculate_student_safety_score(logs)
+    return jsonify({"children": children})
 
 
 # ==================== ADMIN API ====================

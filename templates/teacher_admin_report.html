@@ -43,6 +43,7 @@
             <div class="card-body" id="myReports"><div style="text-align:center;color:var(--text3);padding:20px">Đang tải...</div></div>
         </div>
     </div>
+    <script src="{{ url_for('static', filename='time.js') }}"></script>
     <script>
     const token=localStorage.getItem('token');if(!token)location.href='/login';
     const API={headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}};
@@ -93,7 +94,7 @@
                 '<span class="badge '+(report.priority==='urgent'?'badge-red':'badge-blue')+'">'+(report.priority==='urgent'?'Khẩn cấp':'Bình thường')+'</span></div>'+
                 '<div style="margin-top:6px;white-space:pre-wrap">'+escapeHtml(report.description)+'</div>'+
                 (report.admin_notes?'<div style="margin-top:8px;padding:10px;background:var(--surface-alt);border-radius:8px"><strong>Phản hồi BGH:</strong> '+escapeHtml(report.admin_notes)+'</div>':'')+
-                '<div style="margin-top:6px;font-size:11px;color:var(--text3)">'+escapeHtml(report.created_at)+'</div>'+
+                '<div style="margin-top:6px;font-size:11px;color:var(--text3)">'+escapeHtml(fmtTime(report.created_at))+'</div>'+
                 '</div>').join('');
         }catch(error){container.textContent='Lỗi tải báo cáo: '+error.message}
     }

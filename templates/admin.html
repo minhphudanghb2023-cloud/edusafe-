@@ -166,6 +166,7 @@
             </div>
         </div>
     </div>
+    <script src="{{ url_for('static', filename='time.js') }}"></script>
     <script>
     const token=localStorage.getItem('token');if(!token)location.href='/login';
     const API={headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}};
@@ -455,7 +456,7 @@
             }
             const statuses={pending:'Chờ xử lý',in_progress:'Đang xử lý',resolved:'Đã xử lý'};
             tbody.innerHTML=reports.map(report=>'<tr>'+
-                '<td style="white-space:nowrap">'+escapeHtml(report.created_at||'')+'</td>'+
+                '<td style="white-space:nowrap">'+escapeHtml(fmtTime(report.created_at))+'</td>'+
                 '<td>'+escapeHtml(report.teacher_name||'')+'<br><span style="color:var(--text3)">'+escapeHtml(report.class_name||'Chưa gán lớp')+'</span></td>'+
                 '<td><strong>'+escapeHtml(report.title)+'</strong><div style="white-space:pre-wrap;margin-top:4px">'+escapeHtml(report.description)+'</div></td>'+
                 '<td>'+ (report.priority==='urgent'?'🔴 Khẩn':'Bình thường')+'</td>'+
@@ -533,7 +534,7 @@
                     '<td style="padding:8px 6px;white-space:nowrap">'+s[0]+' '+escapeHtml(s[1])+'</td>'+
                     '<td style="padding:8px 6px;white-space:nowrap">'+escapeHtml(a.report_class_name||'—')+'</td>'+
                     '<td style="padding:8px 6px;min-width:280px">'+details+'</td>'+
-                    '<td style="padding:8px 6px;font-size:11px;color:var(--text3);white-space:nowrap">'+escapeHtml(a.created_at||'')+'</td>'+
+                    '<td style="padding:8px 6px;font-size:11px;color:var(--text3);white-space:nowrap">'+escapeHtml(fmtTime(a.created_at))+'</td>'+
                     '<td style="padding:8px 6px;white-space:nowrap">'+(a.status==='read'?'✅ Đã đọc':'🆕 Chưa đọc')+'</td></tr>';
             }).join('')+'</table></div>';
     }
