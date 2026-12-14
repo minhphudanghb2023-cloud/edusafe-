@@ -1191,6 +1191,7 @@ def api_get_students():
     for s in students:
         logs = db.get_mood_logs(user_id=s["id"], limit=10)
         s["safety_score"] = calculate_student_safety_score(logs)
+        s["note_count"] = len(db.get_student_notes(s["id"]))
         risk = db.get_latest_risk_assessment(s["id"])
         risk_today = False
         if risk:
@@ -1227,6 +1228,13 @@ def api_add_student_note(student_id):
 @require_permission("student:read")
 def api_get_student_notes(student_id):
     return jsonify({"notes": db.get_student_notes(student_id)})
+
+
+@app.route("/api/students/<int:student_id>/notes/<int:note_id>", methods=["DELETE"])
+@require_permission("student:note")
+def api_delete_student_note(student_id, note_id):
+    db.delete_student_note(note_id, student_id)
+    return jsonify({"success": True})
 
 
 # ==================== PARENT API ====================

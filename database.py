@@ -991,3 +991,11 @@ def get_student_notes(student_id):
     rows = c.fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+
+def delete_student_note(note_id, student_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("DELETE FROM student_notes WHERE id=? AND student_id=?", (note_id, student_id))
+    conn.commit()
+    conn.close()
