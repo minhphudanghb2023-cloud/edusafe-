@@ -1192,7 +1192,13 @@ def api_get_students():
         logs = db.get_mood_logs(user_id=s["id"], limit=10)
         s["safety_score"] = calculate_student_safety_score(logs)
         risk = db.get_latest_risk_assessment(s["id"])
-        s["risk_score"] = risk["risk_score"] if risk else None
+        risk_today = False
+        if risk:
+            try:
+                risk_today = as_hanoi_datetime(risk["created_at"]).date() == now_hanoi().date()
+            except (TypeError, ValueError):
+                risk_today = False
+        s["risk_score"] = risk["risk_score"] if risk_today else None
     return jsonify(students)
 
 
