@@ -1191,6 +1191,8 @@ def api_get_students():
     for s in students:
         logs = db.get_mood_logs(user_id=s["id"], limit=10)
         s["safety_score"] = calculate_student_safety_score(logs)
+        risk = db.get_latest_risk_assessment(s["id"])
+        s["risk_score"] = risk["risk_score"] if risk else None
     return jsonify(students)
 
 
