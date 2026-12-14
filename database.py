@@ -92,7 +92,7 @@ def archive_yesterday_moods():
     """Chuyen nhat ky cu (truoc hom nay) vao bang luu tru va xoa khoi bang chinh."""
     conn = get_db()
     c = conn.cursor()
-    today = now_hanoi().date() if USING_POSTGRES else now_hanoi().date().isoformat()
+    today = (now_hanoi().date() - timedelta(days=7)) if USING_POSTGRES else (now_hanoi().date() - timedelta(days=7)).isoformat()
     date_expression = "created_at::date" if USING_POSTGRES else "substr(created_at,1,10)"
     c.execute("INSERT INTO mood_logs_archive (id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at)"
               f" SELECT id, user_id, mood, mood_emoji, mood_label, note, safety_score, risk_level, period, created_at FROM mood_logs WHERE {date_expression} < ?", (today,))
