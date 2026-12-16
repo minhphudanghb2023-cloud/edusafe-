@@ -44,7 +44,7 @@ A8. SQLite 2k locked? → CÓ (1 file, 1 khóa ghi). ĐÃ CHUYỂN wed
  → PostgreSQL (bằng chứng admin: database_backend). 2 tầng:
  local SQLite 0đ / wed PG không mất data mỗi deploy + chốt chặn
  DATABASE_URL. Backup: bản cục bộ 4h+OneDrive, bản wed giao
- Neon (backup.py:47 tự bỏ qua khi Postgres) · NHẬ KÝ mood giữ7 NGÀY
+ Neon (backup.py:47 tự bỏ qua khi Postgres) · NHẬ KÝ mood giữ30 NGÀY
  trong bảng chính (cũ hơn → lưu trữ) — luật "2 ngày" cần hôm qua
 
 A9. Dò student_code? → KHÔNG được 4 tầng: API không nhận mã

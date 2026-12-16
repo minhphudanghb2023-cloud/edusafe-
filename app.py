@@ -875,7 +875,10 @@ def api_log_mood():
 @require_auth
 def api_mood_history():
     user_id = int(g.current_user["sub"])
-    return jsonify({"logs": db.get_mood_logs(user_id=user_id), "streak": db.get_mood_streak(user_id)})
+    today = now_hanoi().date().isoformat()
+    logs = [l for l in db.get_mood_logs(user_id=user_id)
+            if str(l.get("created_at", ""))[:10] == today]
+    return jsonify({"logs": logs, "streak": db.get_mood_streak(user_id)})
 
 
 @app.route("/api/risk/latest", methods=["GET"])
@@ -889,7 +892,16 @@ def api_latest_risk():
 @require_auth
 def api_mood_archive():
     user_id = int(g.current_user["sub"])
-    return jsonify({"logs": db.get_mood_archive(user_id=user_id)})
+    today = now_hanoi().date().isoformat()
+    old_main = [l for l in db.get_mood_logs(user_id=user_id)
+                if str(l.get("created_at", ""))[:10] < today]
+    for l in old_main:
+        l["src"] = "main"
+    arch = db.get_mood_archive(user_id=user_id)
+    for l in arch:
+        l["src"] = "archive"
+    merged = sorted(old_main + arch, key=lambda x: str(x.get("created_at", "")), reverse=True)
+    return jsonify({"logs": merged})
 
 
 @app.route("/api/mood/<int:log_id>", methods=["DELETE"])
