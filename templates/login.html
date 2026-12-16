@@ -30,7 +30,7 @@
         <div class="error" id="errorMsg"></div>
         <div id="loginForm">
             <div class="form-group"><label>Tên đăng nhập</label><input type="text" class="form-input" id="username" placeholder="Nhập username" autofocus></div>
-            <div class="form-group"><label>Mật khẩu</label><div style="position:relative"><input type="password" class="form-input" id="password" placeholder="Nhập mật khẩu" style="padding-right:44px"><button type="button" id="pwdEye" onclick="togglePwd()" title="Hiện/ẩn mật khẩu" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:18px;cursor:pointer;line-height:1;padding:0">👁️</button></div></div>
+            <div class="form-group"><label>Mật khẩu</label><div style="position:relative"><input type="password" class="form-input" id="password" placeholder="Nhập mật khẩu" style="padding-right:44px"><button type="button" id="pwdEye" onclick="togglePwd()" title="Hiện/ẩn mật khẩu" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:18px;cursor:pointer;line-height:1;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="7"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
             <button class="login-btn" id="loginBtn" onclick="doLogin()">Đăng nhập</button>
         </div>
         <p class="account-note">Tài khoản do nhà trường cấp. Nếu chưa có tài khoản hoặc cần hỗ trợ đăng nhập, vui lòng liên hệ Admin.</p>
@@ -40,7 +40,9 @@
     localStorage.clear();
     function showError(m){const e=document.getElementById('errorMsg');e.textContent=m;e.style.display='block'}
     function hideError(){document.getElementById('errorMsg').style.display='none'}
-    function togglePwd(){const p=document.getElementById('password'),b=document.getElementById('pwdEye');if(p.type==='password'){p.type='text';b.textContent='🙈'}else{p.type='password';b.textContent='👁️'}}
+    const EYE_ON='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="7"/><circle cx="12" cy="12" r="3"/></svg>';
+    const EYE_OFF='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="7"/><circle cx="12" cy="12" r="3"/><line x1="4" y1="20" x2="20" y2="4"/></svg>';
+    function togglePwd(){const p=document.getElementById('password'),b=document.getElementById('pwdEye');if(p.type==='password'){p.type='text';b.innerHTML=EYE_OFF}else{p.type='password';b.innerHTML=EYE_ON}}
     async function doLogin(){const u=document.getElementById('username').value.trim(),p=document.getElementById('password').value;if(!u||!p){showError('Vui lòng nhập đầy đủ thông tin');return}const b=document.getElementById('loginBtn');b.textContent='Đang đăng nhập...';b.disabled=true;hideError();try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});const d=await r.json();if(!r.ok){showError(d.error||'Đăng nhập thất bại');b.textContent='Đăng nhập';b.disabled=false;return}localStorage.setItem('token',d.access_token);localStorage.setItem('user',JSON.stringify(d.user));const role=d.user.role;if(role==='admin')location.href='/admin';else if(role==='teacher')location.href='/teacher';else if(role==='parent')location.href='/parent';else location.href='/student'}catch(e){showError('Lỗi kết nối');b.textContent='Đăng nhập';b.disabled=false}}
     document.getElementById('password').addEventListener('keypress',e=>{if(e.key==='Enter')doLogin()});
     </script>
