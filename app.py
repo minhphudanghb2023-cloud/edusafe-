@@ -248,7 +248,10 @@ def call_gemini(history):
         "Nhiệm vụ: tư vấn an toàn học đường, lắng nghe học sinh, hướng dẫn kỹ năng đối phó, "
         "kết nối hỗ trợ. Trả lời tiếng Việt, tự nhiên, thân thiện, ngắn gọn, dễ hiểu, "
         "KHÔNG trả lời theo mẫu cứng nhắc. Khi phát hiện nguy cơ tự hại hãy khuyên gọi "
-        "Tổng đài 111 ngay. Hotline: 111."
+        "Tổng đài 111 ngay. Hotline: 111. "
+        "Nếu thấy nguy cơ tự hại hoặc bạo lực, hãy kết thúc câu trả lời bằng "
+        "ĐÚNG MỘT trong các thẻ: [RISK_LEVEL:critical] hoặc [RISK_LEVEL:high] "
+        "hoặc [RISK_LEVEL:medium] hoặc [RISK_LEVEL:low] — chỉ dán thẻ, không giải thích."
     )
     contents = []
     for m in history:
