@@ -1402,6 +1402,7 @@ def api_admin_stats():
         "safetyRate": safety_rate,
         "resolvedRate": processing_rate,
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
+        "studentsWithAlerts": len(active_ids),
         "trend": trend,
         "allAlerts": alerts,
     })
