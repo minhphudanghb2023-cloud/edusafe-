@@ -1374,9 +1374,10 @@ def api_admin_stats():
     # ===== MỚI: số thật cho trang admin =====
     students = [u for u in users if u.get("role") == "student"]
     teachers = [u for u in users if u.get("role") == "teacher"]
-    # Ty le an toan = bao cao "cho xu ly" (chua xem) keo xuong; khong co bao cao = 100
-    pending = len([r for r in reports if r.get("status") not in ("in_progress", "resolved", "archived")])
-    safety_rate = round((total - pending) / total * 100) if total else 100
+    # Ty le an toan = (tong HS - HS dang co canh bao CHUA DOC) / tong HS *100 (khuyen dung)
+    student_ids = {s["id"] for s in students}
+    active_ids = {a.get("user_id") for a in alerts if a.get("status") != "read" and a.get("user_id") in student_ids}
+    safety_rate = round((len(student_ids) - len(active_ids)) / len(student_ids) * 100, 1) if student_ids else 100
     # Ty le xu ly = (bao cao da xu ly + canh bao DA DOC) / (tong bao cao + tong canh bao)
     handled = resolved + len([a for a in alerts if a.get("status") == "read"])
     all_items = total + len(alerts)
