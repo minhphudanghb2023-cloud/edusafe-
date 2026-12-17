@@ -1384,6 +1384,10 @@ def api_admin_stats():
                 latest_score[uid] = m
     safe_n = sum(1 for uid in student_ids if uid not in latest_score or float(latest_score[uid].get("safety_score") or 0) >= 70)
     safety_rate = round(safe_n / len(student_ids) * 100) if student_ids else 100
+    # Ty le xu ly = (bao cao da xu ly + canh bao DA DOC) / (tong bao cao + tong canh bao)
+    handled = resolved + len([a for a in alerts if a.get("status") == "read"])
+    all_items = total + len(alerts)
+    processing_rate = round(handled / all_items * 100) if all_items else 0
     # 6 tháng gần nhất - dem canh bao theo thang (gio Hanoi)
     now = db.now_hanoi()
     y, m = now.year, now.month
@@ -1402,7 +1406,7 @@ def api_admin_stats():
         "totalMessages": db.count_messages(),
         "totalReports": total,
         "safetyRate": safety_rate,
-        "resolvedRate": round((resolved / total * 100) if total else 0),
+        "resolvedRate": processing_rate,
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
         "trend": trend,
         "allAlerts": alerts,
