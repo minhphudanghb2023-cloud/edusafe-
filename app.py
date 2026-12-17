@@ -987,6 +987,42 @@ def api_mood_all():
 
 
 # ==================== REPORT API ====================
+def _teacher_scope(user):
+    """Giao vien loc du lieu theo LOP: tra ve (lop, set id hoc sinh cua lop).
+    Admin / giao vien khong co lop = None (khong loc)."""
+    if user.get("role") != "teacher":
+        return None
+    t = db.get_user_by_id(int(user.get("sub", 0)))
+    cls = (t or {}).get("class_name") or ""
+    if not cls:
+        return None
+    return cls, {s["id"] for s in db.get_all_users("student") if s.get("class_name") == cls}
+
+
+def _report_in_scope(user, report_id):
+    """Chi giao vien duoc dot vao bao cao cua LOP MINH (admin: toan bo)."""
+    scope = _teacher_scope(user)
+    if not scope:
+        return True
+    cls, _ids = scope
+    for r in db.get_all_reports():
+        if r.get("id") == report_id:
+            return (r.get("class_name") or "") == cls
+    return False
+
+
+def _alert_in_scope(user, alert_id):
+    """Chi giao vien duoc dot vao canh bao cua HS LOP MINH (admin: toan bo)."""
+    scope = _teacher_scope(user)
+    if not scope:
+        return True
+    _cls, ids = scope
+    for a in db.get_all_alerts(target_role=user["role"]):
+        if a.get("id") == alert_id:
+            return a.get("user_id") in ids
+    return False
+
+
 @app.route("/api/reports", methods=["GET"])
 @require_auth
 def api_get_reports():
@@ -996,6 +1032,10 @@ def api_get_reports():
         student_id = int(user["sub"])
         reports = [r for r in reports if int(r.get("user_id", 0)) == student_id]
     else:
+        scope = _teacher_scope(user)
+        if scope:
+            cls, _ids = scope
+            reports = [r for r in reports if (r.get("class_name") or "") == cls]
         for r in reports:
             r["student_name"] = "🌑 Ẩn danh"
     return jsonify({"reports": reports})
@@ -1005,6 +1045,8 @@ def api_get_reports():
 @require_permission("report:read")
 def api_report_contact(report_id):
     # Phai nhap dung mat khau cua giao vien moi xem duoc
+    if not _report_in_scope(g.current_user, report_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
     data = request.json or {}
     password = data.get("password", "")
     user = db.get_user_by_id(int(g.current_user["sub"]))
@@ -1036,6 +1078,8 @@ def api_create_report():
 @app.route("/api/reports/<int:report_id>", methods=["DELETE"])
 @require_permission("report:update")
 def api_delete_report(report_id):
+    if not _report_in_scope(g.current_user, report_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
     deleted = db.delete_report(report_id)
     if deleted == 0:
         return jsonify({"error": "Không tìm thấy"}), 404
@@ -1045,6 +1089,8 @@ def api_delete_report(report_id):
 @app.route("/api/reports/<int:report_id>", methods=["PUT"])
 @require_permission("report:update")
 def api_update_report(report_id):
+    if not _report_in_scope(g.current_user, report_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
     data = request.json
     db.update_report(report_id, status=data.get("status"), notes=data.get("notes"))
     return jsonify({"success": True})
@@ -1112,13 +1158,23 @@ def api_update_teacher_report(report_id):
 @require_auth
 def api_alerts():
     user = g.current_user
-    return jsonify({"alerts": db.get_all_alerts(target_role=user["role"])})
+    alerts = db.get_all_alerts(target_role=user["role"])
+    scope = _teacher_scope(user)
+    if scope:
+        _cls, ids = scope
+        alerts = [a for a in alerts if a.get("user_id") in ids]
+    return jsonify({"alerts": alerts})
 
 
 @app.route("/api/alerts/unread-count", methods=["GET"])
 @require_auth
 def api_alert_unread_count():
     user = g.current_user
+    scope = _teacher_scope(user)
+    if scope:
+        _cls, ids = scope
+        alerts = db.get_all_alerts(target_role=user["role"])
+        return jsonify({"count": len([a for a in alerts if a.get("user_id") in ids and a.get("status") == "unread"])})
     return jsonify({"count": db.get_unread_alert_count(user["role"])})
 
 
@@ -1126,6 +1182,13 @@ def api_alert_unread_count():
 @require_auth
 def api_mark_alerts_read():
     user = g.current_user
+    scope = _teacher_scope(user)
+    if scope:
+        _cls, ids = scope
+        for a in db.get_all_alerts(target_role=user["role"]):
+            if a.get("user_id") in ids and a.get("status") == "unread":
+                db.update_alert(a["id"], status="read")
+        return jsonify({"success": True})
     db.mark_alerts_read(user["role"])
     return jsonify({"success": True})
 
@@ -1133,6 +1196,9 @@ def api_mark_alerts_read():
 @app.route("/api/alerts/<int:alert_id>", methods=["PUT"])
 @require_auth
 def api_update_alert(alert_id):
+    user = g.current_user
+    if not _alert_in_scope(user, alert_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
     data = request.json
     db.update_alert(alert_id, notes=data.get("notes"), status=data.get("status"))
     return jsonify({"success": True})
@@ -1144,6 +1210,8 @@ def api_delete_alert(alert_id):
     user = g.current_user
     if user["role"] not in ("teacher", "admin"):
         return jsonify({"error": "Không có quyền"}), 403
+    if not _alert_in_scope(user, alert_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
     deleted = db.delete_alert(alert_id, target_role=user["role"])
     if deleted == 0:
         return jsonify({"error": "Không tìm thấy"}), 404
@@ -1283,7 +1351,7 @@ def api_admin_stats():
         "social": "Tẩy chay / cô lập",
         "other": "Khác",
     }
-    for alert in alerts[:6]:
+    for alert in alerts:
         title = alert.get("title", "")
         if not title.startswith("Báo cáo mới:"):
             continue
@@ -1306,6 +1374,16 @@ def api_admin_stats():
     # ===== MỚI: số thật cho trang admin =====
     students = [u for u in users if u.get("role") == "student"]
     teachers = [u for u in users if u.get("role") == "teacher"]
+    # Ty le an toan = % HS co diem an toan MOI NHAT >=70 (chua ghi nhat ky = mac dinh an toan)
+    student_ids = {s["id"] for s in students}
+    latest_score = {}
+    for m in db.get_all_mood_logs():
+        uid = m.get("user_id")
+        if uid in student_ids and m.get("safety_score") is not None:
+            if uid not in latest_score or str(m.get("created_at", "")) > str(latest_score[uid].get("created_at", "")):
+                latest_score[uid] = m
+    safe_n = sum(1 for uid in student_ids if uid not in latest_score or float(latest_score[uid].get("safety_score") or 0) >= 70)
+    safety_rate = round(safe_n / len(student_ids) * 100) if student_ids else 100
     # 6 tháng gần nhất - dem canh bao theo thang (gio Hanoi)
     now = db.now_hanoi()
     y, m = now.year, now.month
@@ -1323,11 +1401,11 @@ def api_admin_stats():
         "totalTeachers": len(teachers),
         "totalMessages": db.count_messages(),
         "totalReports": total,
-        "safetyRate": round((resolved / total * 100) if total else 100),
-        "resolvedRate": round((resolved / total * 100) if total else 100),
+        "safetyRate": safety_rate,
+        "resolvedRate": round((resolved / total * 100) if total else 0),
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
         "trend": trend,
-        "recentAlerts": alerts[:6],
+        "allAlerts": alerts,
     })
 
 
