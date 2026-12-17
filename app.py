@@ -1374,16 +1374,9 @@ def api_admin_stats():
     # ===== MỚI: số thật cho trang admin =====
     students = [u for u in users if u.get("role") == "student"]
     teachers = [u for u in users if u.get("role") == "teacher"]
-    # Ty le an toan = % HS co diem an toan MOI NHAT >=70 (chua ghi nhat ky = mac dinh an toan)
-    student_ids = {s["id"] for s in students}
-    latest_score = {}
-    for m in db.get_all_mood_logs():
-        uid = m.get("user_id")
-        if uid in student_ids and m.get("safety_score") is not None:
-            if uid not in latest_score or str(m.get("created_at", "")) > str(latest_score[uid].get("created_at", "")):
-                latest_score[uid] = m
-    safe_n = sum(1 for uid in student_ids if uid not in latest_score or float(latest_score[uid].get("safety_score") or 0) >= 70)
-    safety_rate = round(safe_n / len(student_ids) * 100) if student_ids else 100
+    # Ty le an toan = bao cao "cho xu ly" (chua xem) keo xuong; khong co bao cao = 100
+    pending = len([r for r in reports if r.get("status") not in ("in_progress", "resolved", "archived")])
+    safety_rate = round((total - pending) / total * 100) if total else 100
     # Ty le xu ly = (bao cao da xu ly + canh bao DA DOC) / (tong bao cao + tong canh bao)
     handled = resolved + len([a for a in alerts if a.get("status") == "read"])
     all_items = total + len(alerts)
