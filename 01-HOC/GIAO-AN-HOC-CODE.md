@@ -67,8 +67,8 @@ login.html: KHÔNG đăng ký ("tài khoản nhà trường cấp") ·
 
 ### ⏳ B5 — app.py CHAT :477-546 (16/12) + student_chat + student_quiz 🔴
 ```
-keyword chấm trước → Gemini [RISK_LEVEL] :517-529 (max, tag lột) → 
- độ nhạy :531-535 (Tiêu chuẩn−15/Nhạy cao=0/Nghiêm ngặt+15) → 
+keyword chấm trước → Gemini [RISK_SCORE] :661-669 (max, tag lột) → 
+ độ nhạy :682-685 (3 nấc dict, chỉ cộng khi≥15: Ít−15/Tiêu chuẩn0/Nhạy+15) → 
  ≥30 lưu · ≥50 báo ·70 khẩn 
 student_quiz 🔴: KHÔNG gọi POST /api/quiz/score (endpoint~:1140 CÓ) 
  → "chưa lưu, là việc tiếp"

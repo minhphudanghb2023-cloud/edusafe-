@@ -8,10 +8,10 @@
 
 ```
 A1. GenZ/sai chính tả? → CÓ bỏ sót. 3 tầng: từ khóa (minh bạch,
- offline) + Gemini soi [RISK_LEVEL] + nk/báo cáo. Không dùng LLM
- chấm: mất mạng chết, khó ra điểm 0-100. Hướng: LLM đầu ra cấu trúc
+ offline) + Gemini chấm [RISK_SCORE:NN] 0-100 (rubric 5 band, bội5)
+ + nk/báo cáo. Mất mạng = còn từ khóa; AI chỉ lấy khi CAO hơn (max)
 
-A2. RISK_LEVEL vs từ khóa? → KHÔNG mâu thuẫn — lấy mức CAO HƠN;
+A2. RISK_SCORE vs từ khóa? → KHÔNG mâu thuẫn — lấy ĐIỂM CAO HƠN;
  thẻ bị lột khỏi câu trả lời; mất mạng = còn từ khóa (nền 24/7)
 
 A3. Offline cứng nhắc? → Thừa nhận cứng; nhưng ĐIỂM + CẢNH BÁO
@@ -86,8 +86,8 @@ B1. Đề tài? → 200 người (176HS88% ·14GV7% ·10QL5%) ·61% HS tự gi�
 B2. Xử lý tin? → bỏ dấu → từ khóa = R · E = max(R, 100−TB5nk,
  mặc định 85) · ≥3nk<70 → E≥65, ≥5 → E≥80 · AI cao hơn thì lấy ·
  TỔ HỢP ≥2 nhóm tiêu cực (từ khóa+bạo lực) → R≥30 · từ khóa mở
- rộng: Cô đơn · Kiệt sức · ĐỘ NHẠY: Tiêu chuẩn−15 / Nhạy cao=0 (đ) /
- Nghiêm ngặt+15 · ≥30 lưu + Theo dõi (cảnh báo) · ≥70 khẩn
+ rộng: Cô đơn · Kiệt sức · ĐỘ NHẠY 3 nấc (chỉ khuếch đại khi điểm≥15):
+ Ít−15 · Tiêu chuẩn=0 (đ) · Nhạy+15 · ≥30 lưu + Theo dõi (cảnh báo) · ≥70 khẩn
 
 B3. Sao không AI chấm? → từ khóa minh bạch+giải thích+offline;
  AI khó thành điểm + mạng/hạn mức → Bảng 3 chọn phương án D
@@ -168,7 +168,7 @@ C10. Khó khăn lớn nhất? → KỸ THUẬT: tiếng Việt có dấu + nhún
 ## ⚠️ PHỤ — 5 CÂU TỪNG TRẢ LỜI SAI (học lại cho thuộc!)
 
 ```
-1. "Gemini không cảnh báo" → SAI (A2: AI có tag [RISK_LEVEL] soi)
+1. "Gemini không cảnh báo" → SAI (A2: AI chấm [RISK_SCORE] soi)
 2. "4 ngày tức giận" → KHÔNG CÓ (A4: thật = 1 lần→0,
  Tức→0+KHẨN, ≥3 lần hoặc 2 ngày×2→≤40, ≥2 lần→≤50, ≥3nk<70→E≥65, ≥5→E≥80)
 3. "GV không xem nhật ký" → SAI (A7: GV thấy nk 60 ký tự ở Hồ sơ)

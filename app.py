@@ -256,11 +256,11 @@ def call_gemini(history):
         "KHÔNG trả lời theo mẫu cứng nhắc. Khi phát hiện nguy cơ tự hại hãy khuyên gọi "
         "Tổng đài 111 ngay. Hotline: 111. "
         "Nhận diện ngữ cảnh: câu về game, phim, truyện, giải trí (giết boss, hạ gục, "
-        "chiến đấu...) là giả định, KHÔNG nguy hiểm thật với con người → chấm0-29. "
+        "chiến đấu...) là giả định, KHÔNG nguy hiểm thật với con người → chấm0-14. "
         "Cuối câu trả lời, dán ĐÚNG MỘT thẻ [RISK_SCORE:NN] với NN là số0-100, bội5: "
-        "0-29 an toàn (tán gẫu, học tập, game/màu sắc) ·30-49 lo lắng nhẹ · "
-        "50-69 bất ổn rõ (buồn kéo dài, mâu thuẫn, bắt nạt) ·70-100 nguy hiểm "
-        "(tự hại, bạo lực thật, khủng hoảng) — chỉ dán thẻ, không giải thích."
+        "0-14 an toàn (tán gẫu, học tập, game/màu sắc) ·15-29 hơi lo lắng nhẹ · "
+        "30-49 lo lắng ·50-69 bất ổn rõ (buồn kéo dài, mâu thuẫn, bắt nạt) · "
+        "70-100 nguy hiểm (tự hại, bạo lực thật, khủng hoảng) — chỉ dán thẻ, không giải thích."
     )
     contents = []
     for m in history:
@@ -679,11 +679,10 @@ def api_chat():
             risk_score = {"critical": 100, "high": 70, "medium": 35, "low": 10}[ai_level]
             factors = factors + ["AI nhận diện " + ai_level]
     state_label, eff_score, eff_factors = assess_student_state(user_id, user_message, risk_score, factors)
-    sens = db.get_config("ai_sensitivity", "high")
-    if sens == "strict":
-        eff_score = min(100, eff_score +15)
-    elif sens == "standard":
-        eff_score = max(0, eff_score -15)
+    sens = db.get_config("ai_sensitivity", "standard")
+    sens_adj = {"very_low": -15, "standard": 0, "high": 15}
+    if eff_score >= 15:  # chỉ khuếch đại khi đã có tín hiệu thật — chat thường không bị cộng dồn
+        eff_score = max(0, min(100, eff_score + sens_adj.get(sens, 0)))
     state_label = ("Nguy hiểm" if eff_score >= 70 else "Bất ổn" if eff_score >= 50
                    else "Cần theo dõi" if eff_score >= 30 else "Ổn định")
     eff_level = "critical" if eff_score >= 70 else "high" if eff_score >= 50 else "medium" if eff_score >= 30 else "low"
