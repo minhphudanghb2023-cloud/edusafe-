@@ -2,7 +2,7 @@
 ### Hoàn thành vòng trường (thi12/12/2026 ✓) · Vòng tiếp: **15/1/2027** (33 ngày)
 
 **Mục tiêu vòng tỉnh:** code chỉ dòng nào nói được dòng đó · trình bày trôi30s/câu · demo wed mượt · trả lời theo **3 LỚP: TRẢ LỜI → BẰNG CHỨNG CODE → HẠN CHẾ/HƯỚNG PHÁT TRIỂN**.
-**KHÔNG BỊA:** số thật =11/11 không oan ·3/9 bắt (trước sửa regex) ·179 khảo sát · tuyệt đối không nói "17/20".
+**KHÔNG BỊA:** số thật =11/11 không oan ·3/9 bắt (trước sửa regex) ·200 khảo sát · tuyệt đối không nói "17/20".
 
 ---
 
@@ -106,7 +106,7 @@ skim5 file15'/file ·8 template kỹ +7 skim · đọc35-CAU2 lần/tuần
  — admin:8 thẻ + biểu đồ + database_backend=postgresql 
 5. CÂU "3 THÁNG": chia nhỏ · học dự án thật · AI hỗ trợ nhưng 
  phải hiểu · nói đúng thực tế 
-6. SỐ THẬT:179 ·11/11+3/9 ·9/9+11/11 nk ·0/9 vui ·8/8 chat 
+6. SỐ THẬT:200 ·11/11+3/9 ·9/9+11/11 nk ·0/9 vui ·8/8 chat 
  — KHÔNG BAO GIỜ "17/20" 
 ```
 

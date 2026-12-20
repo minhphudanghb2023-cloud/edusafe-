@@ -124,6 +124,9 @@ def get_mood_streak(user_id):
         return 0
     sorted_dates = sorted(dates, reverse=True)
     from datetime import date as _date, timedelta as _td
+    # 2 ngay khong co nhat ky (ke tu hom nay) -> chuoi ve 0, khong hien so cu
+    if (now_hanoi().date() - _date.fromisoformat(sorted_dates[0])).days >= 2:
+        return 0
     streak = 1
     try:
         prev = _date.fromisoformat(sorted_dates[0])

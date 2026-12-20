@@ -142,6 +142,8 @@ def calculate_risk_score(text):
         (r"lo lang|so hai", "Lo âu", 15),
         (r"tuc gian|giet|noi dien", "Tức giận", 12),
         (r"buon|khoc|tuyet vong", "Buồn bã", 12),
+        (r"co don|sau trai|khong ai choi|khong ai quan tam|bi bo roi|mot minh", "Cô đơn", 12),
+        (r"chan nan|met moi|khong con luc|ngap tran|khong the tho noi", "Kiệt sức", 12),
     ]:
         if re.search(pattern, text_lower):
             score += pts
@@ -149,6 +151,10 @@ def calculate_risk_score(text):
     if any(w in text_lower for w in ["tu tu", "tu hai", "muon chet"]):
         score = min(score + 50, 100)
         factors.append("Nguy cơ tự hại")
+    # To hop: it nhat2 nhom tieu cuc (tu khoa + bao luc) -> muc trung binh30 toi thieu
+    if len(factors) >= 2 and score < 30:
+        score = 30
+        factors.append("Tổ hợp2+ yếu tố")
     risk_level = "critical" if score >= 70 else "high" if score >= 50 else "medium" if score >= 30 else "low"
     return risk_level, min(score, 100), factors
 
@@ -249,9 +255,12 @@ def call_gemini(history):
         "kết nối hỗ trợ. Trả lời tiếng Việt, tự nhiên, thân thiện, ngắn gọn, dễ hiểu, "
         "KHÔNG trả lời theo mẫu cứng nhắc. Khi phát hiện nguy cơ tự hại hãy khuyên gọi "
         "Tổng đài 111 ngay. Hotline: 111. "
-        "Nếu thấy nguy cơ tự hại hoặc bạo lực, hãy kết thúc câu trả lời bằng "
-        "ĐÚNG MỘT trong các thẻ: [RISK_LEVEL:critical] hoặc [RISK_LEVEL:high] "
-        "hoặc [RISK_LEVEL:medium] hoặc [RISK_LEVEL:low] — chỉ dán thẻ, không giải thích."
+        "Nhận diện ngữ cảnh: câu về game, phim, truyện, giải trí (giết boss, hạ gục, "
+        "chiến đấu...) là giả định, KHÔNG nguy hiểm thật với con người → chấm0-29. "
+        "Cuối câu trả lời, dán ĐÚNG MỘT thẻ [RISK_SCORE:NN] với NN là số0-100, bội5: "
+        "0-29 an toàn (tán gẫu, học tập, game/màu sắc) ·30-49 lo lắng nhẹ · "
+        "50-69 bất ổn rõ (buồn kéo dài, mâu thuẫn, bắt nạt) ·70-100 nguy hiểm "
+        "(tự hại, bạo lực thật, khủng hoảng) — chỉ dán thẻ, không giải thích."
     )
     contents = []
     for m in history:
@@ -647,6 +656,11 @@ def api_chat():
             ai_response = ai_brain.reply(user_message, session_id)
             used_offline = True
     ai_level = None
+    ai_score = None
+    ms = re.search(r"\[RISK_SCORE:(\d{1,3})\]", ai_response or "")
+    if ms:
+        ai_score = max(0, min(100, int(ms.group(1))))
+        ai_response = re.sub(r"\s*\[RISK_SCORE:[^\]]+\]", "", ai_response).strip()
     m = re.search(r"\[RISK_LEVEL:(critical|high|medium|low)\]", ai_response or "")
     if m:
         ai_level = m.group(1)
@@ -654,6 +668,10 @@ def api_chat():
     db.save_message(session_id, "assistant", ai_response)
 
     risk_level, risk_score, factors = calculate_risk_score(user_message)
+    if ai_score is not None and ai_score > risk_score:
+        risk_score = ai_score
+        risk_level = "critical" if ai_score >= 70 else "high" if ai_score >= 50 else "medium" if ai_score >= 30 else "low"
+        factors = factors + ["AI chấm " + str(ai_score) + " điểm tình huống"]
     if ai_level:
         order = {"low": 0, "medium": 1, "high": 2, "critical": 3}
         if order[ai_level] > order[risk_level]:

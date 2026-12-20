@@ -1,4 +1,4 @@
-# 📋 35 CÂU TRẢ LỜI THI — BẢN TÓM TẮT (bản 14/12, đối chiếu code)
+# 📋 35 CÂU TRẢ LỜI THI — BẢN TÓM TẮT (bản 20/12, đối chiếu code · KHẢO SÁT200)
 > Mỗi câu 1-2 dòng · bám code 14/12 · **SỐ THẬT, KHÔNG BỊA**
 > ⚠️ 5 câu từng trả lời sai = học lại ở cuối file (PHỤ)
 
@@ -79,13 +79,15 @@ A15. Chat gợi ý quiz/mô phỏng? → CHƯA — hướng phát triển
 ## PHẦN B — FILE3 DỰ ĐOÁN (10)
 
 ```
-B1. Đề tài? → 179 người · 88,3% từng thấy BLHĐ · 85,5% ngại báo
- (xấu hổ/tẩy chay/trả đũa/không ai tin) → tâm sự an toàn + GV biết sớm
+B1. Đề tài? → 200 người (176HS88% ·14GV7% ·10QL5%) ·61% HS tự giữ
+ kín khi khó khăn ·51% chưa biết cách chia sẻ kín đáo ·84% cần web
+ bảo mật ·85% thấy AI nhận diện hữu ích → tâm sự an toàn + GV biết sớm
 
 B2. Xử lý tin? → bỏ dấu → từ khóa = R · E = max(R, 100−TB5nk,
  mặc định 85) · ≥3nk<70 → E≥65, ≥5 → E≥80 · AI cao hơn thì lấy ·
- ĐỘ NHẠY: Tiêu chuẩn−15 / Nhạy cao=0 (đ) / Nghiêm ngặt+15 ·
- ≥30 lưu + Theo dõi (cảnh báo) · ≥70 khẩn
+ TỔ HỢP ≥2 nhóm tiêu cực (từ khóa+bạo lực) → R≥30 · từ khóa mở
+ rộng: Cô đơn · Kiệt sức · ĐỘ NHẠY: Tiêu chuẩn−15 / Nhạy cao=0 (đ) /
+ Nghiêm ngặt+15 · ≥30 lưu + Theo dõi (cảnh báo) · ≥70 khẩn
 
 B3. Sao không AI chấm? → từ khóa minh bạch+giải thích+offline;
  AI khó thành điểm + mạng/hạn mức → Bảng 3 chọn phương án D
@@ -102,8 +104,9 @@ B7. Đúng bao nhiêu? → 20 câu đơn: 11/11 KHÔNG oan, 3/9 BẮT (trước
  sửa regex) · nk tiêu cực: 9/9 bắt nhưng 11/11 cũng báo · vui: 0/9 ·
  điểm nk 100/100/65/65/0 (Vui/Bình/Lo/Buồn/Tức) → hỗ trợ, GV quyết định
 
-B8. 179 đáng tin? → tự nguyện: 152HS(84,9%)+17GV+10PH, l8=74/l9=47;
- hạn chế: câu 10/11 > "Đã thử"(142=80,2%), tự đánh giá → bước đầu
+B8. 200 đáng tin? → tự nguyện:176HS(88%)+14GV(7%)+10QL(5%),
+ L6=27/L7=35/L8=41/L9=73; hạn chế: tự đánh giá, mẫu 1 trường,
+ không ngẫu nhiên → bước đầu
 
 B9. Em làm gì? → khảo sát-thiết kế-thử-báo cáo · NĐ80/2017, Luật GD,
  docs · dùng AI hỗ trợ = nói thật + hiểu từng phần
@@ -151,12 +154,12 @@ C7. Sao không ChatGPT/111? → 3: nối NHÀ TRƯỜNG (cảnh báo GV vài gi�
 C8. 100 trường? → chi phí (free chỉ đủ demo) · nhân sự · đào tạo GV
  (+xin phép, bảo mật); thí điểm 1-2 trường 💎
 
-C9. Test bao nhiêu? → 179 khảo sát · 20 câu: 11/11 không oan+3/9
+C9. Test bao nhiêu? → 200 khảo sát · 20 câu: 11/11 không oan+3/9
  (trước sửa regex, đã chạy lại) · chê: báo oan câu vui+trả lời
  chưa tự nhiên → đã sửa · không nói to hơn thực tế 💎
 
 C10. Khó khăn lớn nhất? → KỸ THUẬT: tiếng Việt có dấu + nhúng AI
- (IndentationError) → docs+hỏi thầy+chia việc+test · thứ 2: thu 179
+ (IndentationError) → docs+hỏi thầy+chia việc+test · thứ 2: thu 200
  phiếu · mới: chuyển PostgreSQL 💎
 ```
 
