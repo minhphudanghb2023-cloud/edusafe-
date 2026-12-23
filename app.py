@@ -23,7 +23,7 @@ import database as db
 import ai_brain
 import backup as backup_module
 from auth import (
-    hash_password, verify_password, create_access_token, create_refresh_token,
+    hash_password, verify_password, create_access_token,
     decode_token, require_auth, require_role, require_permission,
     ROLES, get_user_permissions
 )
@@ -300,9 +300,8 @@ def api_login():
     if not user["is_active"]:
         return jsonify({"error": "Tài khoản đã bị khóa"}), 403
     access_token = create_access_token(user["id"], user["role"], {"username": user["username"], "full_name": user["full_name"]})
-    refresh_token = create_refresh_token(user["id"])
     return jsonify({
-        "success": True, "access_token": access_token, "refresh_token": refresh_token,
+        "success": True, "access_token": access_token,
         "user": {"id": user["id"], "username": user["username"], "full_name": user["full_name"], "role": user["role"], "class_name": user["class_name"], "student_code": user.get("student_code", "")},
     })
 
@@ -691,9 +690,8 @@ def api_chat():
         recommendation = "CẦN HÀNH ĐỘNG NGAY" if eff_level == "critical" else "Gặp cố vấn tâm lý" if eff_level == "high" else "Theo dõi thêm"
         db.save_risk_assessment(session_id, user_id, eff_level, eff_score, eff_factors, recommendation)
         risk_data = {"level": eff_level, "score": eff_score, "factors": eff_factors, "recommendation": recommendation}
-        if eff_score >= 30:
-            user = db.get_user_by_id(user_id)
-            db.create_alert(user_id, "CHAT - Cảnh báo từ trò chuyện", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
+        user = db.get_user_by_id(user_id)
+        db.create_alert(user_id, "CHAT - Cảnh báo từ trò chuyện", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
 
     return jsonify({"response": ai_response, "session_id": session_id, "risk": risk_data, "offline": used_offline})
 
@@ -1462,8 +1460,7 @@ def api_backup_list():
 @require_role("admin")
 def api_backup_export():
     """Export toàn bộ dữ liệu ra file JSON để tải về"""
-    user = g.current_user
-    user_id = int(user["sub"]) if user.get("role") == "student" else None
+    user_id = None  # export toàn bộ cho admin (nhánh student: code chết — bị @require_role("admin") chặn nên không bao giờ chạy)
     
     data = backup_module.export_all_data(user_id=user_id)
     

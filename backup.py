@@ -349,7 +349,4 @@ def start_auto_backup():
     thread.start()
     print(f"[Backup] Auto-backup enabled (moi {BACKUP_CONFIG['auto_backup_hours']}h)")
 
-# ============ BACKUP TRƯỚC KHI UPDATE ============
-def backup_before_update():
-    """Backup trước khi update (gọi trước khi sửa database)"""
-    return backup_database(backup_type="pre_update")
+

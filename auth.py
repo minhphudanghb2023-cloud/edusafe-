@@ -8,7 +8,6 @@ import os
 SECRET_KEY = os.getenv("JWT_SECRET", "edusafe-secret-key")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE = 60 * 24
-REFRESH_TOKEN_EXPIRE = 60 * 24 * 7
 
 ROLES = {
     "student": {
@@ -42,11 +41,6 @@ def create_access_token(user_id, role, extra=None):
     payload = {"sub": str(user_id), "role": role, "type": "access", "iat": datetime.utcnow(), "exp": datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE)}
     if extra:
         payload.update(extra)
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-
-
-def create_refresh_token(user_id):
-    payload = {"sub": str(user_id), "type": "refresh", "iat": datetime.utcnow(), "exp": datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE // 1440)}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
