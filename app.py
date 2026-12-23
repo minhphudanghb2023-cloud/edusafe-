@@ -1271,7 +1271,7 @@ def api_teacher_dashboard():
         "totalStudents": len(students),
         "totalMoods": total_week,
         "pendingReports": len([r for r in reports if r.get("status") == "pending"]),
-        "criticalAlerts": len([a for a in alerts if a.get("severity") == "critical"]),
+        "criticalAlerts": len([a for a in alerts if a.get("severity") == "critical" and a.get("status") != "read"]),
         "weeklyMoods": weekly_moods,
         "reportTypes": report_types,
     })
