@@ -1288,9 +1288,11 @@ def api_get_students():
         t = db.get_user_by_id(int(user.get("sub", 0)))
         if t and t.get("class_name"):
             students = [s for s in students if s.get("class_name") == t["class_name"]]
+    today_str = now_hanoi().strftime("%Y-%m-%d")
     for s in students:
         logs = db.get_mood_logs(user_id=s["id"], limit=10)
-        s["safety_score"] = calculate_student_safety_score(logs)
+        # điểm an toàn reset mỗi ngày: chỉ tính khi có nk HÔM NAY
+        s["safety_score"] = calculate_student_safety_score(logs) if any(str(l.get("created_at", ""))[:10] == today_str for l in logs) else None
         s["note_count"] = len(db.get_student_notes(s["id"]))
         risk = db.get_latest_risk_assessment(s["id"])
         risk_today = False
@@ -1348,9 +1350,11 @@ def api_parent_children():
                  FROM users u WHERE u.parent_id=? AND u.role='student'""", (user_id,))
     children = [dict(row) for row in c.fetchall()]
     conn.close()
+    today_str = now_hanoi().strftime("%Y-%m-%d")
     for child in children:
         logs = db.get_mood_logs(user_id=child["id"], limit=10)
-        child["safety_score"] = calculate_student_safety_score(logs)
+        # điểm an toàn reset mỗi ngày: chỉ tính khi có nk HÔM NAY
+        child["safety_score"] = calculate_student_safety_score(logs) if any(str(l.get("created_at", ""))[:10] == today_str for l in logs) else None
     return jsonify({"children": children})
 
 

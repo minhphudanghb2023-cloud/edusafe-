@@ -33,7 +33,7 @@
         <div class="bento-grid bento-3x1" style="margin-bottom:20px">
             <div class="bento-card red"><div class="bento-icon red">🚨</div><div class="bento-value" id="criticalCount">0</div><div class="bento-label">Nguy cơ cao</div></div>
             <div class="bento-card orange"><div class="bento-icon orange">⚠️</div><div class="bento-value" id="warningCount">0</div><div class="bento-label">Cảnh báo</div></div>
-            <div class="bento-card blue"><div class="bento-icon blue">📋</div><div class="bento-value" id="totalAlerts">0</div><div class="bento-label">Tổng cảnh báo</div></div>
+            <div class="bento-card blue"><div class="bento-icon blue">📋</div><div class="bento-value" id="totalAlerts">0</div><div class="bento-label">Chưa đọc</div></div>
         </div>
         <div style="display:flex;gap:8px;margin:12px 0;align-items:center">
             <label style="font-size:12px;cursor:pointer"><input type="checkbox" id="checkAllAlerts" onchange="toggleAllAlerts(this.checked)"> Chọn tất cả</label>
@@ -47,8 +47,8 @@
     const API={headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'}};
     let allAlerts=[];
     async function load(){try{const r=await fetch('/api/auth/me',API);const u=await r.json();if(u.role!=='teacher'){location.href='/login';return}document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){location.href='/login'}}
-    async function loadAlerts(){try{const r=await fetch('/api/alerts',API);const d=await r.json();allAlerts=d.alerts||[];document.getElementById('totalAlerts').textContent=allAlerts.length;document.getElementById('criticalCount').textContent=allAlerts.filter(a=>a.severity==='critical').length;document.getElementById('warningCount').textContent=allAlerts.filter(a=>a.severity==='warning').length;render();
-    const crit=allAlerts.filter(a=>a.severity==='critical').length,lamp2=document.getElementById('lamp2'),lbl2=document.getElementById('safetyLabelTeacher2');
+    async function loadAlerts(){try{const r=await fetch('/api/alerts',API);const d=await r.json();allAlerts=d.alerts||[];const unread=allAlerts.filter(a=>a.status!=='read');document.getElementById('totalAlerts').textContent=unread.length;document.getElementById('criticalCount').textContent=unread.filter(a=>a.severity==='critical').length;document.getElementById('warningCount').textContent=unread.filter(a=>a.severity==='warning').length;render();
+    const crit=unread.filter(a=>a.severity==='critical').length,lamp2=document.getElementById('lamp2'),lbl2=document.getElementById('safetyLabelTeacher2');
     if(crit>0){lamp2.style.background='#ef4444';lamp2.style.boxShadow='0 0 14px #ef4444';lbl2.textContent='CẢNH BÁO NGUY HIỂM — Không an toàn!';lbl2.style.color='#ef4444';setInterval(()=>{lamp2.style.opacity=lamp2.style.opacity==='0.2'?'1':'0.2'},500)}
     else{lamp2.style.background='#22c55e';lamp2.style.boxShadow='0 0 12px #22c55e';lbl2.textContent='Lớp học đang An toàn';lbl2.style.color='var(--primary)'}}catch(e){}}
     function alertPresentation(a){const title=String(a.title||''),message=String(a.message||'');const match=message.match(/Điểm rủi ro:\s*(\d+)/);const score=match?Number(match[1]):null;if(title.startsWith('KHẨN CẤP -')||a.severity==='critical'||message.includes('Tình trạng tâm lý: Nguy hiểm'))return{level:'danger',label:'Nguy hiểm',icon:'🚨'};if(message.includes('Tình trạng tâm lý: Bất ổn')||(score!==null&&score>=50))return{level:'unstable',label:'Bất ổn',icon:'⚠️'};if(message.includes('Cần theo dõi')||(score!==null&&score>=30)||a.severity==='warning')return{level:'monitoring',label:'Cần theo dõi',icon:'👀'};return{level:'stable',label:'Ổn định',icon:'✅'}}
