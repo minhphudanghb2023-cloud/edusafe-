@@ -175,8 +175,13 @@ def calculate_mood_log_safety_score(log):
 def assess_student_state(user_id, text, text_risk_score, text_factors):
     """Danh gia trang thai tam ly cua hoc sinh: noi dung vua gui + nhat ky gan day.
 
-    Tra ve (state_label, effective_score, effective_factors)."""
-    logs = db.get_mood_logs(user_id=user_id, limit=5)
+    Tra ve (state_label, effective_score, effective_factors, source) —
+    source = "chat" neu diem tu tin nhan, "diary" neu diem tu nhat ky."""
+    logs = db.get_mood_logs(user_id=user_id, limit=3)
+    # "gan day" = DUNG LUONG + THOI GIAN:3 nhat ky moi nhat, chi tinh cai trong 7 ngay gan nhat
+    # (truoc do lay5 cai bat ke cu hang thang -> nhan hieu "gan day" la sai)
+    cutoff = (now_hanoi() - timedelta(days=7)).strftime("%Y-%m-%d")
+    logs = [l for l in logs if str(l.get("created_at", ""))[:10] >= cutoff]
     if logs:
         mood_scores = [calculate_mood_log_safety_score(log) for log in logs]
         avg_safety = sum(mood_scores) / len(mood_scores)
@@ -186,7 +191,8 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
         avg_safety = 85
         neg = 0
         recent_moods = []
-    eff = max(text_risk_score, int(100 - avg_safety))
+    diary_eff = int(100 - avg_safety)
+    eff = max(text_risk_score, diary_eff)
     factors = list(text_factors)
     if recent_moods:
         factors.append(f"Nhật ký gần đây: {', '.join(recent_moods)}")
@@ -196,6 +202,9 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
     if neg >= 5:
         eff = max(eff, 80)
         factors.append("Hàng loạt nhật ký không ổn")
+    # nguon diem chi phoi: chat hay nhat ky -> de tieu de canh bao noi that
+    diary_best = max(diary_eff, 65 if neg >= 3 else 0, 80 if neg >= 5 else 0)
+    source = "chat" if text_risk_score > diary_best else "diary"
     eff = min(eff, 100)
     if eff >= 70:
         label = "Nguy hiểm"
@@ -205,7 +214,7 @@ def assess_student_state(user_id, text, text_risk_score, text_factors):
         label = "Cần theo dõi"
     else:
         label = "Ổn định"
-    return label, eff, factors
+    return label, eff, factors, source
 
 
 def calculate_student_safety_score(logs):
@@ -677,7 +686,7 @@ def api_chat():
             risk_level = ai_level
             risk_score = {"critical": 100, "high": 70, "medium": 35, "low": 10}[ai_level]
             factors = factors + ["AI nhận diện " + ai_level]
-    state_label, eff_score, eff_factors = assess_student_state(user_id, user_message, risk_score, factors)
+    state_label, eff_score, eff_factors, eff_source = assess_student_state(user_id, user_message, risk_score, factors)
     sens = db.get_config("ai_sensitivity", "standard")
     sens_adj = {"very_low": -15, "standard": 0, "high": 15}
     if eff_score >= 15:  # chỉ khuếch đại khi đã có tín hiệu thật — chat thường không bị cộng dồn
@@ -691,7 +700,8 @@ def api_chat():
         db.save_risk_assessment(session_id, user_id, eff_level, eff_score, eff_factors, recommendation)
         risk_data = {"level": eff_level, "score": eff_score, "factors": eff_factors, "recommendation": recommendation}
         user = db.get_user_by_id(user_id)
-        db.create_alert(user_id, "CHAT - Cảnh báo từ trò chuyện", f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
+        alert_title = "CHAT - Cảnh báo từ trò chuyện" if eff_source == "chat" else "NHẬT KÝ - Cảnh báo từ nhật ký tâm trạng"
+        db.create_alert(user_id, alert_title, f"Học sinh {user['full_name']} — Tình trạng tâm lý: {state_label}. Điểm rủi ro: {eff_score}. Yếu tố: {', '.join(eff_factors)}", "critical" if eff_score >= 70 else "warning", "teacher")
 
     return jsonify({"response": ai_response, "session_id": session_id, "risk": risk_data, "offline": used_offline})
 
@@ -840,7 +850,7 @@ def api_log_mood():
 
     elif note_risk_score >= 50:
         user = db.get_user_by_id(user_id)
-        state_label, eff_score, eff_factors = assess_student_state(user_id, note, note_risk_score, factors)
+        state_label, eff_score, eff_factors, _ = assess_student_state(user_id, note, note_risk_score, factors)
         db.create_alert(
             user_id,
             "NHẬT KÝ - Nội dung nguy cơ cao",
