@@ -1329,14 +1329,8 @@ def api_get_students():
         # điểm an toàn reset mỗi ngày: chỉ tính khi có nk HÔM NAY
         s["safety_score"] = calculate_student_safety_score(logs) if any(str(l.get("created_at", ""))[:10] == today_str for l in logs) else None
         s["note_count"] = len(db.get_student_notes(s["id"]))
-        risk = db.get_latest_risk_assessment(s["id"])
-        risk_today = False
-        if risk:
-            try:
-                risk_today = as_hanoi_datetime(risk["created_at"]).date() == now_hanoi().date()
-            except (TypeError, ValueError):
-                risk_today = False
-        s["risk_score"] = risk["risk_score"] if risk_today else None
+        # diem AI = CAO NHAT ma AI tung canh bao trong hom nay (khong phai cua lan chat moi nhat)
+        s["risk_score"] = db.get_today_max_risk_score(s["id"], today_str)
     return jsonify(students)
 
 

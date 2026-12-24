@@ -965,6 +965,19 @@ def get_latest_risk_assessment(user_id):
     return dict(row) if row else None
 
 
+def get_today_max_risk_score(user_id, date_str):
+    """Diem rui ro CAO NHAT ma AI tung canh bao trong ngay (date_str=YYYY-MM-DD gio Ha Noi).
+
+    Khac get_latest: lay MAX trong ngay, khong phai cua lan chat moi nhat."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("SELECT MAX(risk_score) AS mx FROM risk_assessments WHERE user_id=? AND created_at>=? AND created_at<=?",
+              (user_id, date_str + " 00:00:00", date_str + " 23:59:59"))
+    row = c.fetchone()
+    conn.close()
+    return row["mx"] if row else None
+
+
 # ==================== QUIZ ====================
 def save_quiz_score(user_id, score, total):
     conn = get_db()
