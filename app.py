@@ -1364,6 +1364,55 @@ def api_delete_student_note(student_id, note_id):
     return jsonify({"success": True})
 
 
+# ==================== PARENT MESSAGES (GV -> PH) ====================
+@app.route("/api/parent-messages", methods=["POST"])
+@require_permission("student:note")
+def api_send_parent_message():
+    data = request.json or {}
+    student_id = data.get("student_id")
+    message = (data.get("message") or "").strip()
+    if not student_id or not message:
+        return jsonify({"error": "Thiếu học sinh hoặc nội dung thư"}), 400
+    student = db.get_user_by_id(int(student_id))
+    if not student or student.get("role") != "student":
+        return jsonify({"error": "Không tìm thấy học sinh"}), 404
+    user = g.current_user
+    if user.get("role") == "teacher":
+        t = db.get_user_by_id(int(user.get("sub", 0)))
+        if t and t.get("class_name") and student.get("class_name") != t["class_name"]:
+            return jsonify({"error": "Học sinh không thuộc lớp của bạn"}), 403
+    if not student.get("parent_id"):
+        return jsonify({"error": "Học sinh chưa liên kết phụ huynh"}), 400
+    msg_id = db.create_parent_message(student["id"], int(user.get("sub", 0)), message)
+    return jsonify({"success": True, "id": msg_id}), 201
+
+
+@app.route("/api/parent-messages/sent", methods=["GET"])
+@require_permission("student:read")
+def api_sent_parent_messages():
+    user = g.current_user
+    return jsonify({"messages": db.get_teacher_parent_messages(int(user.get("sub", 0)))})
+
+
+@app.route("/api/parent-messages", methods=["GET"])
+@require_role("parent")
+def api_parent_messages():
+    parent_id = int(g.current_user["sub"])
+    return jsonify({
+        "messages": db.get_parent_messages(parent_id),
+        "unread": db.get_parent_unread_count(parent_id),
+    })
+
+
+@app.route("/api/parent-messages/<int:msg_id>/read", methods=["PUT"])
+@require_role("parent")
+def api_read_parent_message(msg_id):
+    parent_id = int(g.current_user["sub"])
+    if not db.mark_parent_message_read(msg_id, parent_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
+    return jsonify({"success": True})
+
+
 # ==================== PARENT API ====================
 @app.route("/api/parent/children", methods=["GET"])
 @require_role("parent")

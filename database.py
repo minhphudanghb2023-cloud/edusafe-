@@ -355,6 +355,17 @@ def init_db():
         note TEXT NOT NULL,
         created_at TEXT
     )""")
+
+    # Thu tu giao vien gui ve phu huynh ve tinh hinh con em
+    _execute_schema(c, """CREATE TABLE IF NOT EXISTS parent_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id INTEGER NOT NULL,
+        teacher_id INTEGER,
+        message TEXT NOT NULL,
+        is_read INTEGER DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (student_id) REFERENCES users(id)
+    )""")
     _seed_data(c)
     conn.commit()
     conn.close()
@@ -1022,3 +1033,72 @@ def delete_student_note(note_id, student_id):
     c.execute("DELETE FROM student_notes WHERE id=? AND student_id=?", (note_id, student_id))
     conn.commit()
     conn.close()
+
+
+# ==================== PARENT MESSAGES ====================
+def create_parent_message(student_id, teacher_id, message):
+    """Giao vien gui thu ve tinh hinh con cho phu huynh."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO parent_messages (student_id, teacher_id, message, created_at) VALUES (?,?,?,?) RETURNING id",
+        (student_id, teacher_id, message, now_hanoi().strftime("%Y-%m-%d %H:%M:%S")),
+    )
+    msg_id = c.fetchone()["id"]
+    conn.commit()
+    conn.close()
+    return msg_id
+
+
+def get_parent_messages(parent_id):
+    """Danh sach thu da gui den phu huynh (ke ca con chua doc)."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""SELECT pm.id, pm.student_id, pm.teacher_id, pm.message, pm.is_read, pm.created_at,
+                        u.full_name AS student_name, u.class_name, t.full_name AS teacher_name
+                 FROM parent_messages pm
+                 JOIN users u ON u.id = pm.student_id
+                 LEFT JOIN users t ON t.id = pm.teacher_id
+                 WHERE u.parent_id = ?
+                 ORDER BY pm.created_at DESC, pm.id DESC""", (parent_id,))
+    rows = c.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_parent_unread_count(parent_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""SELECT COUNT(*) AS cnt FROM parent_messages
+                 WHERE is_read = 0 AND student_id IN (SELECT id FROM users WHERE parent_id = ?)""",
+              (parent_id,))
+    cnt = c.fetchone()["cnt"]
+    conn.close()
+    return cnt
+
+
+def mark_parent_message_read(msg_id, parent_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""UPDATE parent_messages SET is_read = 1
+                 WHERE id = ? AND student_id IN (SELECT id FROM users WHERE parent_id = ?)""",
+              (msg_id, parent_id))
+    changed = c.rowcount
+    conn.commit()
+    conn.close()
+    return changed
+
+
+def get_teacher_parent_messages(teacher_id):
+    """Lich su thu da gui cua giao vien (de xem lai/trong modal)."""
+    conn = get_db()
+    c = conn.cursor()
+    c.execute("""SELECT pm.id, pm.student_id, pm.message, pm.is_read, pm.created_at,
+                        u.full_name AS student_name, u.class_name
+                 FROM parent_messages pm
+                 JOIN users u ON u.id = pm.student_id
+                 WHERE pm.teacher_id = ?
+                 ORDER BY pm.created_at DESC, pm.id DESC LIMIT 100""", (teacher_id,))
+    rows = c.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
