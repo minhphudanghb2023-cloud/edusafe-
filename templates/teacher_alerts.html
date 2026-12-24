@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
     <title>EduSafe AI - Cảnh Báo AI</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -35,6 +35,7 @@
             <div class="bento-card orange"><div class="bento-icon orange">⚠️</div><div class="bento-value" id="warningCount">0</div><div class="bento-label">Cảnh báo</div></div>
             <div class="bento-card blue"><div class="bento-icon blue">📋</div><div class="bento-value" id="totalAlerts">0</div><div class="bento-label">Chưa đọc</div></div>
         </div>
+        <div id="alertStudents" style="display:none;margin-bottom:12px;padding:10px 16px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;font-size:13px;color:#b91c1c"></div>
         <input id="alertSearch" type="text" placeholder="🔍 Tìm theo tên học sinh, nội dung cảnh báo..." oninput="searchQ=this.value;render()" style="width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--border);border-radius:10px;font-size:13px;margin-bottom:12px">
         <div style="display:flex;gap:8px;margin:12px 0;align-items:center">
             <label style="font-size:12px;cursor:pointer"><input type="checkbox" id="checkAllAlerts" onchange="toggleAllAlerts(this.checked)"> Chọn tất cả</label>
@@ -72,6 +73,8 @@
     let allAlerts=[];let searchQ='';
     async function load(){try{const r=await fetch('/api/auth/me',API);const u=await r.json();if(u.role!=='teacher'){location.href='/login';return}document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){location.href='/login'}}
     async function loadAlerts(){try{const r=await fetch('/api/alerts',API);const d=await r.json();allAlerts=d.alerts||[];const unread=allAlerts.filter(a=>a.status!=='read');document.getElementById('totalAlerts').textContent=unread.length;document.getElementById('criticalCount').textContent=unread.filter(a=>a.severity==='critical').length;document.getElementById('warningCount').textContent=unread.filter(a=>a.severity==='warning').length;render();
+    const names=[...new Set(unread.map(a=>studentOf(a)).filter(n=>n&&n!=='Ẩn danh'))];const box=document.getElementById('alertStudents');
+    if(names.length){box.style.display='block';box.innerHTML='👥 <b>'+names.length+' học sinh</b> có cảnh báo chưa đọc: '+names.map(n=>'<b>'+esc(n)+'</b>').join(', ')}else{box.style.display='none'}
     const crit=unread.filter(a=>a.severity==='critical').length,lamp2=document.getElementById('lamp2'),lbl2=document.getElementById('safetyLabelTeacher2');
     if(crit>0){lamp2.style.background='#ef4444';lamp2.style.boxShadow='0 0 14px #ef4444';lbl2.textContent='CẢNH BÁO NGUY HIỂM — Không an toàn!';lbl2.style.color='#ef4444';setInterval(()=>{lamp2.style.opacity=lamp2.style.opacity==='0.2'?'1':'0.2'},500)}
     else{lamp2.style.background='#22c55e';lamp2.style.boxShadow='0 0 12px #22c55e';lbl2.textContent='Lớp học đang An toàn';lbl2.style.color='var(--primary)'}}catch(e){}}
