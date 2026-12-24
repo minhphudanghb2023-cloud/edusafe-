@@ -1233,6 +1233,33 @@ def api_delete_alert(alert_id):
     return jsonify({"success": True})
 
 
+@app.route("/api/alerts/<int:alert_id>/intervention", methods=["PUT"])
+@require_auth
+def api_record_intervention(alert_id):
+    """Ghi nhan bien phap ho tro hoc sinh -> luu vao canh bao + dong canh bao."""
+    user = g.current_user
+    if not _alert_in_scope(user, alert_id):
+        return jsonify({"error": "Không tìm thấy"}), 404
+    data = request.json or {}
+    types = data.get("types") or []
+    note = (data.get("note") or "").strip()
+    status = data.get("status") or ""
+    if status not in ("stable", "watch"):
+        return jsonify({"error": "Thiếu trạng thái sau can thiệp"}), 400
+    if not isinstance(types, list):
+        return jsonify({"error": "Danh sách biện pháp không hợp lệ"}), 400
+    conn = db.get_db()
+    c = conn.cursor()
+    c.execute(
+        "UPDATE alerts SET intervention=?, intervention_note=?, intervention_status=?, intervention_at=?, status='read' WHERE id=?",
+        (json.dumps(types, ensure_ascii=False), note, status,
+         now_hanoi().strftime("%Y-%m-%d %H:%M:%S"), alert_id),
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
+
+
 # ==================== TEACHER API ====================
 @app.route("/api/teacher/dashboard", methods=["GET"])
 @require_role("teacher", "admin")

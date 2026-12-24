@@ -297,9 +297,29 @@ def init_db():
         target_role TEXT DEFAULT 'teacher',
         status TEXT DEFAULT 'unread',
         notes TEXT DEFAULT '',
+        intervention TEXT DEFAULT '',
+        intervention_note TEXT DEFAULT '',
+        intervention_status TEXT DEFAULT '',
+        intervention_at TIMESTAMP DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(id)
     )""")
+    # Bang cu chua co cot bien phap can thiep -> them vao
+    _iv_cols = [
+        ("intervention", "TEXT DEFAULT ''"),
+        ("intervention_note", "TEXT DEFAULT ''"),
+        ("intervention_status", "TEXT DEFAULT ''"),
+        ("intervention_at", "TIMESTAMP DEFAULT NULL"),
+    ]
+    if USING_POSTGRES:
+        for _col, _typ in _iv_cols:
+            c.execute(f"ALTER TABLE alerts ADD COLUMN IF NOT EXISTS {_col} {_typ}")
+    else:
+        for _col, _typ in _iv_cols:
+            try:
+                c.execute(f"ALTER TABLE alerts ADD COLUMN {_col} {_typ}")
+            except sqlite3.OperationalError:
+                pass
 
     _execute_schema(c, """CREATE TABLE IF NOT EXISTS risk_assessments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
