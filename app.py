@@ -1324,13 +1324,31 @@ def api_get_students():
         if t and t.get("class_name"):
             students = [s for s in students if s.get("class_name") == t["class_name"]]
     today_str = now_hanoi().strftime("%Y-%m-%d")
+    # ===== bo N+1: gom4 truy van (truoc do 1 + 3*N truy van, moi truy van mo1 ket noi TLS moi -> hang phut)
+    conn = db.get_db()
+    c = conn.cursor()
+    # 1) 10 nhat ky moi nhat cua moi HS (giong get_mood_logs(..., limit=10))
+    c.execute("SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id"
+              " ORDER BY created_at DESC, id DESC) AS rn FROM mood_logs) t WHERE rn<=10")
+    moods = {}
+    for r in c.fetchall():
+        moods.setdefault(r["user_id"], []).append(dict(r))
+    # 2) so ghi chu cua moi HS
+    c.execute("SELECT student_id, COUNT(*) AS cnt FROM student_notes GROUP BY student_id")
+    notes = {r["student_id"]: r["cnt"] for r in c.fetchall()}
+    # 3) diem AI = diem rui ro CAO NHAT ma AI tung canh bao trong hom nay
+    c.execute("SELECT user_id, MAX(risk_score) AS mx FROM risk_assessments"
+              " WHERE created_at>=? AND created_at<=? GROUP BY user_id",
+              (today_str + " 00:00:00", today_str + " 23:59:59"))
+    risks = {r["user_id"]: r["mx"] for r in c.fetchall()}
+    conn.close()
     for s in students:
-        logs = db.get_mood_logs(user_id=s["id"], limit=10)
+        logs = moods.get(s["id"], [])
         # điểm an toàn reset mỗi ngày: chỉ tính khi có nk HÔM NAY
         s["safety_score"] = calculate_student_safety_score(logs) if any(str(l.get("created_at", ""))[:10] == today_str for l in logs) else None
-        s["note_count"] = len(db.get_student_notes(s["id"]))
+        s["note_count"] = notes.get(s["id"], 0)
         # diem AI = CAO NHAT ma AI tung canh bao trong hom nay (khong phai cua lan chat moi nhat)
-        s["risk_score"] = db.get_today_max_risk_score(s["id"], today_str)
+        s["risk_score"] = risks.get(s["id"])
     return jsonify(students)
 
 
@@ -1468,6 +1486,11 @@ def api_admin_stats():
             alert["report_class_name"] = report.get("class_name", "")
             alert["report_description"] = report.get("description", "")
             alert["report_location"] = report.get("location", "")
+    # cot "Lop": lay lop cua HS so huu alert (chat/risk...) -> khong con "—"
+    lop_cua = {u.get("id"): (u.get("class_name") or "") for u in users}
+    for alert in alerts:
+        if "report_class_name" not in alert:
+            alert["report_class_name"] = lop_cua.get(alert.get("user_id"), "")
     total = len(reports)
     resolved = len([r for r in reports if r.get("status") == "resolved"])
     # ===== MỚI: số thật cho trang admin =====
