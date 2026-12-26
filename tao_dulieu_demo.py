@@ -18,16 +18,30 @@ Dấu nhận diện (ẩn trong DB, không hiện trên trang):
     · Ca khẩn cấp: HS1 tucgian hom nay (diem an toan0) + HS2 chat khung hoang ->2 canh bao KHAN CAP
 """
 import json
+import os
 import random
 import sys
 from datetime import date, timedelta
 
-from dotenv import load_dotenv
-# nap .env TRUOC khi import database -> dung DUNG database voi app.py
-# (neu .env co DATABASE_URL thi app dung Postgres, khong nap thi script ghi nham vao SQLite local)
-load_dotenv()
+# viet LOG NGAY CA LOI IMPORT (thieu python-dotenv, sai python...) -> khong bao gio bi "im thin thit"
+def _ghi_log_dau(text):
+    try:
+        _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_log.txt")
+        with open(_p, "w", encoding="utf-8") as f:
+            f.write(text)
+    except Exception:
+        pass
 
-import database as db
+try:
+    from dotenv import load_dotenv
+    # nap .env TRUOC khi import database -> dung DUNG database voi app.py
+    # (neu .env co DATABASE_URL thi app dung Postgres, khong nap thi script ghi nham vao SQLite local)
+    load_dotenv()
+    import database as db
+except Exception:
+    import traceback
+    _ghi_log_dau("LOI KHI IMPORT (chua chay duoc):\n" + traceback.format_exc())
+    raise
 
 BD = date(2026, 11, 6)              #20/11 trừ14 ngày
 CLEAN_END = BD + timedelta(days=120)  # cửa sổ dọn data (che mọi lần chạy)
@@ -394,7 +408,23 @@ def tao():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "xoa":
-        xoa()
-    else:
-        tao()
+    import traceback
+    # log tu ghi ra ben canh file nay -> AI doc duoc, khong can gui loi bang tay
+    _log = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_log.txt")
+    _lenh = sys.argv[1] if len(sys.argv) > 1 else "tao"
+    try:
+        with open(_log, "w", encoding="utf-8") as f:
+            f.write("LENH: %s\nDB: %s\nBAT DAU: %s\n" % (
+                _lenh,
+                "Postgres (.env)" if db.USING_POSTGRES else "SQLite " + str(db.DB_PATH),
+                __import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        if _lenh == "xoa":
+            xoa()
+        else:
+            tao()
+        with open(_log, "a", encoding="utf-8") as f:
+            f.write("KET QUA: THANH CONG\n")
+    except Exception:
+        with open(_log, "a", encoding="utf-8") as f:
+            f.write("\nLOI:\n" + traceback.format_exc())
+        raise
