@@ -174,20 +174,21 @@ def them_chat(c, uid, d, gio, phut, pairs):
 
 
 def dọn(c):
-    """Xóa data do file này (và script cũ) từng tạo — an toàn tuyệt đối nhờ pool note."""
-    c.execute("DELETE FROM messages WHERE session_id LIKE 'SEED-%'")
-    c.execute("DELETE FROM sessions WHERE session_id LIKE 'SEED-%'")
-    c.execute("DELETE FROM risk_assessments WHERE session_id LIKE 'SEED-%'")
+    """Xóa data do file này (và script cũ) từng tạo — an toàn tuyệt đối nhờ pool note.
+    DUNG substr thay vi LIKE: Postgres (psycopg) hoi loi voi dau % trong SQL."""
+    c.execute("DELETE FROM messages WHERE substr(session_id,1,5) = 'SEED-'")
+    c.execute("DELETE FROM sessions WHERE substr(session_id,1,5) = 'SEED-'")
+    c.execute("DELETE FROM risk_assessments WHERE substr(session_id,1,5) = 'SEED-'")
     c.execute("DELETE FROM alerts WHERE notes = ?", (RID,))
     q = ("DELETE FROM mood_logs WHERE created_at >= ? AND created_at <= ? AND note IN (%s)"
          % ",".join("?" * len(ALL_NOTES)))
     c.execute(q, [BD.isoformat(), CLEAN_END.isoformat()] + list(ALL_NOTES))
     # dữ liệu của file seed cũ (nếu từng chạy)
-    c.execute("DELETE FROM mood_logs WHERE note LIKE '[TEST]%'")
+    c.execute("DELETE FROM mood_logs WHERE substr(note,1,6) = '[TEST]'")
     c.execute("DELETE FROM risk_assessments WHERE session_id = 'TEST-SEED'")
     c.execute("DELETE FROM alerts WHERE notes = 'TEST-SEED'")
-    c.execute("DELETE FROM messages WHERE session_id LIKE 'TEST-CHAT-%'")
-    c.execute("DELETE FROM sessions WHERE session_id LIKE 'TEST-CHAT-%'")
+    c.execute("DELETE FROM messages WHERE substr(session_id,1,9) = 'TEST-CHAT'")
+    c.execute("DELETE FROM sessions WHERE substr(session_id,1,9) = 'TEST-CHAT'")
 
 
 def xoa():
@@ -214,6 +215,9 @@ LOI_KHAN_CAP = ("KHẨN CẤP - Tâm trạng Tức giận",
 
 
 def tao():
+    # in TRUOC de biet dang ghi vao DB nao (neu loi van thay dong nay)
+    print("DB dang dung: %s" % ("Postgres (dia chi trong .env)" if db.USING_POSTGRES
+                                else "SQLite " + str(db.DB_PATH)))
     db.init_db()
     KT = db.now_hanoi().date()      # luôn "đến hôm nay"
     students = sorted(db.get_all_users("student"), key=lambda u: u["id"])
@@ -377,8 +381,6 @@ def tao():
     conn.close()
 
     print("")
-    print("DB dang dung: %s" % ("Postgres (dia chi trong .env)" if db.USING_POSTGRES
-                                else "SQLite " + str(db.DB_PATH)))
     print("TAO XONG cho %d học sinh (06/11/%d -> %s):" % (len(students), BD.year, KT.isoformat()))
     print(" · %d nhật ký · %d phiên chat · %d điểm rủi ro · %d cảnh báo" %
           (tong_mood, tong_chat, tong_risk, tong_alert))
