@@ -178,11 +178,13 @@ def them_alert(c, uid, d, gio, phut, title, severity, message, status="read"):
         (uid, title, message, severity, status, RID, tg(d, gio, phut)))
 
 
-def them_chat(c, uid, d, gio, phut, pairs):
+def them_chat(c, uid, d, gio, phut, pair):
+    """pair = (tin nhan cua HS, phan hoi AI) lay tu CHAT_PAIRS/CRISIS_PAIRS."""
     sid = "SEED-%d-%s" % (uid, d.strftime("%Y%m%d"))
     c.execute("INSERT INTO sessions (session_id, user_id, model_used, created_at) VALUES (?,?,?,?)",
               (sid, uid, "gemini-3.5-flash-lite", tg(d, gio, phut)))
-    for k, (role, content) in enumerate(pairs):
+    # role dung nhu app: "user" va "assistant" (frontend hien dung role==='user')
+    for k, (role, content) in enumerate([("user", pair[0]), ("assistant", pair[1])]):
         c.execute("INSERT INTO messages (session_id, role, content, created_at) VALUES (?,?,?,?)",
                   (sid, role, content, tg(d, gio, min(phut + k * 2, 59))))
 
