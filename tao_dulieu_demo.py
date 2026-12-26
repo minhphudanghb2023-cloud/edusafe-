@@ -22,6 +22,11 @@ import random
 import sys
 from datetime import date, timedelta
 
+from dotenv import load_dotenv
+# nap .env TRUOC khi import database -> dung DUNG database voi app.py
+# (neu .env co DATABASE_URL thi app dung Postgres, khong nap thi script ghi nham vao SQLite local)
+load_dotenv()
+
 import database as db
 
 BD = date(2026, 11, 6)              #20/11 trừ14 ngày
@@ -372,6 +377,8 @@ def tao():
     conn.close()
 
     print("")
+    print("DB dang dung: %s" % ("Postgres (dia chi trong .env)" if db.USING_POSTGRES
+                                else "SQLite " + str(db.DB_PATH)))
     print("TAO XONG cho %d học sinh (06/11/%d -> %s):" % (len(students), BD.year, KT.isoformat()))
     print(" · %d nhật ký · %d phiên chat · %d điểm rủi ro · %d cảnh báo" %
           (tong_mood, tong_chat, tong_risk, tong_alert))
