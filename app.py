@@ -1530,6 +1530,13 @@ def api_admin_stats():
     })
 
 
+@app.route("/api/admin/config", methods=["GET"])
+@require_role("admin")
+def api_get_admin_config():
+    # doc setting da luu de trang admin mo len la hien setting gan nhat
+    return jsonify({"ai_sensitivity": db.get_config("ai_sensitivity", "standard")}), 200
+
+
 @app.route("/api/admin/config", methods=["POST"])
 @require_role("admin")
 def api_admin_config():
