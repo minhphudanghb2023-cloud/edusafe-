@@ -89,7 +89,11 @@ def _execute_schema(cursor, statement):
 
 
 def archive_yesterday_moods():
-    """Chuyen nhat ky cu (truoc hom nay) vao bang luu tru va xoa khoi bang chinh."""
+    """Chuyen nhat ky cu (truoc hom nay) vao bang luu tru va xoa khoi bang chinh.
+
+    TAM DUNG theo yeu cau26/12/2026: nhat ky luu VINH VIEN — khong tu chuyen
+    sau30 ngay nua. Neu muon bat lai, xoa3 dong return o day."""
+    return  # <== nhat ky luu vinh vien (khong archive tu dong)
     conn = get_db()
     c = conn.cursor()
     today = (now_hanoi().date() - timedelta(days=30)) if USING_POSTGRES else (now_hanoi().date() - timedelta(days=30)).isoformat()
