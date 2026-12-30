@@ -1547,7 +1547,7 @@ def api_admin_stats():
         "totalReports": total,
         "safetyRate": safety_rate,
         "resolvedRate": processing_rate,
-        "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
+        "activeAlerts": len([a for a in alerts_w if a.get("status") != "read"]),
         "studentsWithAlerts": len(active_ids),
         "days": days,
         "cutoff": cutoff,
