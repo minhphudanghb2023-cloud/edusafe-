@@ -16,12 +16,12 @@ DB_PATH = os.getenv("EDUSAFE_SQLITE_PATH", os.path.join(os.path.dirname(__file__
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 USING_POSTGRES = bool(DATABASE_URL)
 if os.getenv("RENDER_SERVICE_ID") and not USING_POSTGRES:
-    raise RuntimeError("DATABASE_URL is required on Render; refusing to use ephemeral SQLite storage.")
+    raise RuntimeError("Bắt buộc phải có DATABASE_URL trên Render; từ chối sử dụng bộ nhớ tạm thời (ephemeral) của SQLite.")
 IntegrityError = psycopg.IntegrityError if USING_POSTGRES else sqlite3.IntegrityError
 
 
 def _replace_sqlite_placeholders(query):
-    """Translate SQLite parameter markers without changing quoted question marks."""
+    """Chuyển đổi dấu tham số của SQLite mà không làm thay đổi các dấu chấm hỏi nằm trong chuỗi trích dẫn."""
     result = []
     in_single_quote = False
     in_double_quote = False
@@ -158,7 +158,7 @@ def get_db():
 
 
 def reset_id_sequence(table, connection=None):
-    """Advance a PostgreSQL serial sequence after restoring explicit IDs."""
+    """Cập nhật bộ đếm số tự động (serial sequence) của PostgreSQL lên tiếp sau khi khôi phục dữ liệu có sẵn mã ID."""
     if not USING_POSTGRES:
         return
     if table not in {"users", "mood_logs", "reports"}:
@@ -596,10 +596,14 @@ def delete_chat_session(session_id, user_id=None):
     conn.close()
     return deleted
 
-def count_messages():
+def count_messages(since=None):
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT COUNT(*) AS n FROM messages")
+    if since:
+        # dem tin nhan tu ngay `since` tro di (so sanh chuoi YYYY-MM-DD...)
+        c.execute("SELECT COUNT(*) AS n FROM messages WHERE created_at >= ?", (since,))
+    else:
+        c.execute("SELECT COUNT(*) AS n FROM messages")
     n = c.fetchone()["n"]
     conn.close()
     return n

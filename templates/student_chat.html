@@ -33,6 +33,20 @@
                 </div>
             </div>
         </div>
+        <div style="display:flex;align-items:center;gap:10px;margin:14px 0 8px;flex-wrap:wrap">
+            <span style="font-size:13px;font-weight:700;color:var(--text)">🎯 Xem theo ngày:</span>
+            <input type="date" id="statDate" onchange="changeStatDate(this.value)" style="padding:8px 10px;border:2px solid var(--primary);border-radius:10px;font-size:13px;background:#fff;cursor:pointer;font-family:inherit">
+            <span style="font-size:12px;color:var(--text3);margin-left:6px">⚡ Chọn nhanh:</span>
+            <select id="statRange" onchange="changeStatRange(this.value)" style="padding:8px 12px;border:1px solid var(--border);border-radius:10px;font-size:13px;background:#fff;cursor:pointer;font-family:inherit">
+                <option value="0" selected>📖 Tất cả (mặc định)</option>
+                <option value="1">📅 Hôm nay</option>
+                <option value="2">2 ngày gần nhất</option>
+                <option value="7">7 ngày gần nhất</option>
+                <option value="30">30 ngày gần nhất</option>
+                <option value="-1">🎯 Đang xem 1 ngày đã chọn</option>
+            </select>
+            <span id="rangeHint" style="font-size:12px;color:var(--text3)">📖 Toàn bộ thời gian</span>
+        </div>
         <h4 style="margin:14px 0 8px">🕒 Lịch sử đoạn chat</h4>
         <div id="chatSessions" style="display:flex;gap:8px;flex-wrap:wrap;max-height:120px;overflow-y:auto"></div>
         <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
@@ -49,7 +63,11 @@
     async function load(){try{const r=await fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token}});const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){}}
     function addMsg(text,isUser){const el=document.getElementById('chatMessages');const div=document.createElement('div');div.className='chat-msg '+(isUser?'user':'ai');div.innerHTML='<div class="msg-avatar">'+(isUser?'👤':'🤖')+'</div><div class="msg-bubble">'+text+'</div>';el.appendChild(div);el.scrollTop=el.scrollHeight}
     async function sendMsg(){const input=document.getElementById('chatInput');const text=input.value.trim();if(!text||sending)return;sending=true;input.value='';addMsg(text,true);addMsg('Đang suy nghĩ... 🤔',false);try{const r=await fetch('/api/chat',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({message:text,session_id:sessionId})});const d=await r.json();document.getElementById('chatMessages').lastChild.remove();addMsg(d.response||d.error||'Xin lỗi, mình gặp lỗi. Bạn thử lại nhé!',false);if(d.session_id)sessionId=d.session_id;if(d.risk&&d.risk.score>=30){const levelText={critical:'NGUY HIỂM - Cần hành động ngay!',high:'Cao - Cần theo dõi chặt chẽ',medium:'Trung bình - Cần chú ý',low:'Thấp - Cần theo dõi thêm'};addMsg('⚠️ [CẢNH BÁO] Mức độ nguy cơ: '+levelText[d.risk.level]+' ('+d.risk.score+'/100)',false)}loadSessions()}catch(e){document.getElementById('chatMessages').lastChild.remove();addMsg('Lỗi kết nối. Bạn thử lại sau nhé!',false)}sending=false}
-    async function loadSessions(){try{const r=await fetch('/api/chat/sessions',{headers:{'Authorization':'Bearer '+token}});const d=await r.json();const list=d.sessions||[];const el=document.getElementById('chatSessions');el.innerHTML=list.map((s,i)=>'<span style="display:inline-flex;align-items:center;margin-bottom:4px"><button class="btn btn-outline" style="font-size:12px;text-align:left" onclick="openSession(\''+s.session_id+'\')">'+(i===0?'🆕 ':'💬 ')+fmtTime(s.created_at)+'<br><span style="font-size:11px;color:var(--text2)">'+(s.description||'').slice(0,40)+'</span></button><button class="btn btn-outline" style="font-size:12px;color:#e53e3e;margin-left:2px" onclick="deleteSession(\''+s.session_id+'\')">🗑</button></span>').join(' ')||'<span style="color:var(--text3);font-size:13px">Chưa có đoạn chat nào</span>'}catch(e){}}
+    let statDate='';let rangeDays=0;
+    const dayShift=n=>new Date(Date.now()+7*3600e3+n*86400e3).toISOString().slice(0,10);
+    function changeStatDate(v){statDate=v||'';if(statDate){rangeDays=0;document.getElementById('statRange').value='-1'}else{document.getElementById('statRange').value=String(rangeDays)}loadSessions()}
+    function changeStatRange(v){if(Number(v)===-1)return;statDate='';document.getElementById('statDate').value='';rangeDays=Number(v)||0;loadSessions()}
+    async function loadSessions(){try{const r=await fetch('/api/chat/sessions',{headers:{'Authorization':'Bearer '+token}});const d=await r.json();let list=d.sessions||[];if(statDate){list=list.filter(s=>String(s.created_at||'').slice(0,10)===statDate)}else if(rangeDays>0){const cut=dayShift(1-rangeDays);list=list.filter(s=>{const sd=String(s.created_at||'').slice(0,10);return !sd||sd>=cut})}const el=document.getElementById('chatSessions');el.innerHTML=list.map((s,i)=>'<span style="display:inline-flex;align-items:center;margin-bottom:4px"><button class="btn btn-outline" style="font-size:12px;text-align:left" onclick="openSession(\''+s.session_id+'\')">'+(i===0?'🆕 ':'💬 ')+fmtTime(s.created_at)+'<br><span style="font-size:11px;color:var(--text2)">'+(s.description||'').slice(0,40)+'</span></button><button class="btn btn-outline" style="font-size:12px;color:#e53e3e;margin-left:2px" onclick="deleteSession(\''+s.session_id+'\')">🗑</button></span>').join(' ')||(statDate?('<span style="color:var(--text3);font-size:13px">Không có đoạn chat nào ngày '+String(statDate).split('-').reverse().join('/')+'</span>'):'<span style="color:var(--text3);font-size:13px">Chưa có đoạn chat nào</span>')}catch(e){}}
     async function deleteSession(sid){if(!confirm('Xóa đoạn chat này?'))return;await fetch('/api/chat/sessions/'+sid,{method:'DELETE',headers:{'Authorization':'Bearer '+token}});if(sessionId===sid){sessionId='';document.getElementById('chatMessages').innerHTML=''}loadSessions()}
     async function openSession(sid){try{sessionId=sid;const r=await fetch('/api/chat/messages/'+sid,{headers:{'Authorization':'Bearer '+token}});const d=await r.json();const box=document.getElementById('chatMessages');box.innerHTML='';(d.messages||[]).forEach(m=>addMsg(m.content,m.role==='user'))}catch(e){}}
     function quickChat(text){document.getElementById('chatInput').value=text;sendMsg()}

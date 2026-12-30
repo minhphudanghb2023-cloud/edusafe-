@@ -1491,18 +1491,42 @@ def api_admin_stats():
     for alert in alerts:
         if "report_class_name" not in alert:
             alert["report_class_name"] = lop_cua.get(alert.get("user_id"), "")
-    total = len(reports)
-    resolved = len([r for r in reports if r.get("status") == "resolved"])
+    # ===== Loc theo thoi gian: ?date=YYYY-MM-DD (chon tung ngay) hoac ?days=N (khoang nhanh) =====
+    try:
+        days = max(0, int(request.args.get("days", "0")))
+    except Exception:
+        days = 0
+    date_arg = (request.args.get("date") or "").strip()
+    if date_arg:
+        # chon tung ngay -> dung 1 ngay do
+        cutoff, cutoff_end = date_arg, date_arg
+    elif days > 0:
+        # khoang nhanh -> tu (hom nay - N + 1) den hom nay
+        cutoff = (db.now_hanoi().date() - timedelta(days=days - 1)).isoformat()
+        cutoff_end = ""
+    else:
+        cutoff, cutoff_end = "", ""
+    def in_win(item):
+        d = str(item.get("created_at", ""))[:10]
+        if not cutoff:
+            return True
+        if cutoff_end:
+            return cutoff <= d <= cutoff_end   # dung ngay da chon
+        return d >= cutoff                     # tu cutoff den hom nay
+    alerts_w = [a for a in alerts if in_win(a)]
+    reports_w = [r for r in reports if in_win(r)]
+    total = len(reports_w)
+    resolved = len([r for r in reports_w if r.get("status") == "resolved"])
     # ===== MỚI: số thật cho trang admin =====
     students = [u for u in users if u.get("role") == "student"]
     teachers = [u for u in users if u.get("role") == "teacher"]
     # Ty le an toan = (tong HS - HS dang co canh bao CHUA DOC) / tong HS *100 (khuyen dung)
     student_ids = {s["id"] for s in students}
-    active_ids = {a.get("user_id") for a in alerts if a.get("status") != "read" and a.get("user_id") in student_ids}
+    active_ids = {a.get("user_id") for a in alerts_w if a.get("status") != "read" and a.get("user_id") in student_ids}
     safety_rate = round((len(student_ids) - len(active_ids)) / len(student_ids) * 100, 1) if student_ids else 100
     # Ty le xu ly = (bao cao da xu ly + canh bao DA DOC) / (tong bao cao + tong canh bao)
-    handled = resolved + len([a for a in alerts if a.get("status") == "read"])
-    all_items = total + len(alerts)
+    handled = resolved + len([a for a in alerts_w if a.get("status") == "read"])
+    all_items = total + len(alerts_w)
     processing_rate = round(handled / all_items * 100) if all_items else 0
     # 6 tháng gần nhất - dem canh bao theo thang (gio Hanoi)
     now = db.now_hanoi()
@@ -1519,12 +1543,15 @@ def api_admin_stats():
         "totalUsers": len(users),
         "totalStudents": len(students),
         "totalTeachers": len(teachers),
-        "totalMessages": db.count_messages(),
+        "totalMessages": db.count_messages(cutoff or None),
         "totalReports": total,
         "safetyRate": safety_rate,
         "resolvedRate": processing_rate,
         "activeAlerts": len([a for a in alerts if a.get("status") != "read"]),
         "studentsWithAlerts": len(active_ids),
+        "days": days,
+        "cutoff": cutoff,
+        "date": date_arg,
         "trend": trend,
         "allAlerts": alerts,
     })
