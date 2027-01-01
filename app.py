@@ -1190,6 +1190,10 @@ def api_alerts():
     if scope:
         _cls, ids = scope
         alerts = [a for a in alerts if a.get("user_id") in ids]
+    # them lop cua HS chu so huu canh bao -> tim kiem theo lop (giong trang admin)
+    lop_cua = {u.get("id"): (u.get("class_name") or "") for u in db.get_all_users("student")}
+    for a in alerts:
+        a["class_name"] = lop_cua.get(a.get("user_id"), "")
     return jsonify({"alerts": alerts})
 
 
