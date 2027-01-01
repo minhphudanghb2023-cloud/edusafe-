@@ -585,14 +585,11 @@ def create_session(session_id, user_id=None, model_used=""):
 def delete_chat_session(session_id, user_id=None):
     conn = get_db()
     c = conn.cursor()
-    if user_id is None:
-        c.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
-        c.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
-    else:
-        c.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
-        c.execute("DELETE FROM sessions WHERE session_id=? AND user_id=?", (session_id, user_id))
-    conn.commit()
+    c.execute("DELETE FROM sessions WHERE session_id=? AND user_id=?", (session_id, user_id))
     deleted = c.rowcount
+    if deleted:
+        c.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
+    conn.commit()
     conn.close()
     return deleted
 
@@ -766,13 +763,20 @@ def delete_old_mood_logs(user_id, days=30):
 
 
 
-def get_mood_logs(user_id=None, limit=30):
+def get_mood_logs(user_id=None, limit=None):
+    """Lay nhat ky - mac dinh lay TOAN BO; truyen limit=... neu chi can phan hoi gan day."""
     conn = get_db()
     c = conn.cursor()
+    q = "SELECT * FROM mood_logs"
+    args = []
     if user_id:
-        c.execute("SELECT * FROM mood_logs WHERE user_id=? ORDER BY created_at DESC, id DESC LIMIT ?", (user_id, limit))
-    else:
-        c.execute("SELECT * FROM mood_logs ORDER BY created_at DESC, id DESC LIMIT ?", (limit,))
+        q += " WHERE user_id=?"
+        args.append(user_id)
+    q += " ORDER BY created_at DESC, id DESC"
+    if limit:
+        q += " LIMIT ?"
+        args.append(limit)
+    c.execute(q, args)
     rows = c.fetchall()
     conn.close()
     return [dict(r) for r in rows]
