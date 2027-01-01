@@ -1184,6 +1184,8 @@ def api_update_teacher_report(report_id):
 def api_alerts():
     user = g.current_user
     alerts = db.get_all_alerts(target_role=user["role"])
+    # bao cao an danh khong phai canh bao AI -> loai khoi danh sach canh bao cua GV/HS
+    alerts = [a for a in alerts if not str(a.get("title", "")).startswith("Báo cáo mới:")]
     scope = _teacher_scope(user)
     if scope:
         _cls, ids = scope
@@ -1284,6 +1286,8 @@ def api_teacher_dashboard():
     moods = [m for m in db.get_all_mood_logs() if m.get("user_id") in ids]
     reports = [r for r in db.get_all_reports() if r.get("user_id") in ids]
     alerts = [a for a in db.get_all_alerts(target_role="teacher") if a.get("user_id") in ids]
+    # bao cao an danh khong phai canh bao AI -> khong dem vao "Canh bao khap cap" / chuong
+    alerts = [a for a in alerts if not str(a.get("title", "")).startswith("Báo cáo mới:")]
 
     weekly_moods = [0] * 7
     total_week = 0
