@@ -43,7 +43,23 @@
         {q:"Tại sao việc lên tiếng chống bạo lực học đường lại quan trọng?",opts:["Vì pháp luật yêu cầu","Vì im lặng cũng là tiếp tay cho bạo lực","Vì muốn được mọi người khen","Vì bố mẹ bắt buộc"],correct:1,explain:"Im lặng trước bạo lực khiến kẻ bắt nạt tiếp tục hành vi và nạn nhân cảm thấy cô đơn hơn. Lên tiếng giúp bảo vệ bản thân và người khác."}
     ];
     let quizState={current:0,score:0,answered:[],started:false};
-    function render(){const el=document.getElementById('quizContainer');if(quizState.current>=questions.length){document.getElementById('quizContainer').style.display='none';document.getElementById('quizResult').style.display='block';document.getElementById('finalScore').textContent=quizState.score+'/'+questions.length;document.getElementById('finalText').textContent=quizState.score>=6?'Xuất sắc! 🌟':quizState.score>=4?'Khá tốt! 👍':'Cần cố gắng thêm! 💪';return}document.getElementById('quizContainer').style.display='block';document.getElementById('quizResult').style.display='none';const q=questions[quizState.current];document.getElementById('quizTotal').textContent=quizState.current;document.getElementById('quizCorrect').textContent=quizState.score;document.getElementById('quizPoints').textContent=quizState.score*10;el.innerHTML='<div class="card"><div class="card-header"><h3>Câu '+(quizState.current+1)+'/'+questions.length+'</h3><span class="badge badge-blue">⭐ '+quizState.score*10+' điểm</span></div><div class="card-body"><div style="font-size:15px;font-weight:600;margin-bottom:16px;line-height:1.5">'+q.q+'</div><div id="quizOpts">'+q.opts.map((o,i)=>'<div class="quiz-option" onclick="answerQuiz('+i+')">'+o+'</div>').join('')+'</div><div id="quizExplain" style="display:none;margin-top:12px;padding:12px;border-radius:8px;font-size:13px;line-height:1.5"></div></div></div>'}
+    function render(){
+        const el=document.getElementById('quizContainer');
+        document.getElementById('quizTotal').textContent=quizState.current;
+        document.getElementById('quizCorrect').textContent=quizState.score;
+        document.getElementById('quizPoints').textContent=quizState.score*10;
+        if(quizState.current>=questions.length){
+            el.style.display='none';
+            document.getElementById('quizResult').style.display='block';
+            document.getElementById('finalScore').textContent=quizState.score+'/'+questions.length;
+            document.getElementById('finalText').textContent=quizState.score>=6?'Xuất sắc! 🌟':quizState.score>=4?'Khá tốt! 👍':'Cần cố gắng thêm! 💪';
+            return;
+        }
+        el.style.display='block';
+        document.getElementById('quizResult').style.display='none';
+        const q=questions[quizState.current];
+        el.innerHTML='<div class="card"><div class="card-header"><h3>Câu '+(quizState.current+1)+'/'+questions.length+'</h3><span class="badge badge-blue">⭐ '+quizState.score*10+' điểm</span></div><div class="card-body"><div style="font-size:15px;font-weight:600;margin-bottom:16px;line-height:1.5">'+q.q+'</div><div id="quizOpts">'+q.opts.map((o,i)=>'<div class="quiz-option" onclick="answerQuiz('+i+')">'+o+'</div>').join('')+'</div><div id="quizExplain" style="display:none;margin-top:12px;padding:12px;border-radius:8px;font-size:13px;line-height:1.5"></div></div></div>';
+    }
     function answerQuiz(idx){const q=questions[quizState.current];const opts=document.getElementById('quizOpts').children;for(let o of opts)o.style.pointerEvents='none';if(idx===q.correct){opts[idx].classList.add('correct');quizState.score++}else{opts[idx].classList.add('wrong');opts[q.correct].classList.add('correct')}const explain=document.getElementById('quizExplain');explain.style.display='block';explain.style.background=idx===q.correct?'var(--primary-light)':'var(--red-light)';explain.innerHTML='<strong>'+(idx===q.correct?'✅ Chính xác!':'❌ Chưa đúng')+'</strong><br>'+q.explain;setTimeout(()=>{quizState.current++;render()},2500)}
     function resetQuiz(){quizState={current:0,score:0,answered:[],started:false};render()}
     async function load(){try{const r=await fetch('/api/auth/me',{headers:{'Authorization':'Bearer '+token}});const u=await r.json();document.getElementById('userName').textContent=u.full_name;document.getElementById('userAvatar').textContent=u.full_name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}catch(e){}}
